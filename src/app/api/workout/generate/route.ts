@@ -128,3 +128,60 @@ Devuelve ÚNICAMENTE un JSON con esta forma exacta:
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
+
+export async function PATCH(request: Request) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  }
+
+  const body = await request.json().catch(() => ({}));
+  const parsed = WorkoutPlanJsonSchema.safeParse(body.plan);
+
+  if (!parsed.success) {
+    return NextResponse.json(
+      {
+        error: parsed.error.issues
+          .map((i) => `${i.path.join(".")}: ${i.message}`)
+          .join(" | "),
+      },
+      { status: 400 }
+    );
+  }
+
+  const { data: latestPlan } = await supabase
+    .from("workout_plans")
+    .select("version")
+    .eq("user_id", user.id)
+    .order("version", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const nextVersion = (latestPlan?.version ?? 0) + 1;
+  const motivo =
+    typeof body.motivo === "string" && body.motivo.trim()
+      ? body.motivo.trim()
+      : "Edición manual de ejercicio en rutina.";
+
+  const { data: saved, error } = await supabase
+    .from("workout_plans")
+    .insert({
+      user_id: user.id,
+      version: nextVersion,
+      division: parsed.data.division,
+      json_plan: parsed.data,
+      motivo_del_cambio: motivo,
+    })
+    .select()
+    .single();
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  return NextResponse.json({ plan: saved });
+}
