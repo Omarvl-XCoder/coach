@@ -118,12 +118,19 @@ export function TodayWorkoutClient({
   }, [startedAtMs]);
 
   const currentDay = plan.dias[selectedDayIdx];
+  const finishedForCurrentDay =
+    finishedSession && finishedSession.dia === currentDay.dia
+      ? finishedSession
+      : null;
+  
   const isWorkoutActive = startedAtMs !== null;
 
   const totalPlannedSets = currentDay.ejercicios.reduce(
     (acc, ex) => acc + ex.series,
     0
   );
+
+  
 
   function handleStartWorkout() {
     const now = Date.now();
@@ -270,29 +277,29 @@ export function TodayWorkoutClient({
       )}
 
       {/* Resumen si ya terminó el entrenamiento de hoy */}
-      {finishedSession && !isWorkoutActive && (
+      {finishedForCurrentDay && !isWorkoutActive &&  (
         <section className="rounded-2xl border border-neutral-700 bg-neutral-900/80 p-5 space-y-3">
           <div className="flex items-center gap-2 text-white font-semibold">
             <CheckCircle2 className="w-5 h-5" />
-            Entrenamiento finalizado ({finishedSession.dia})
+            Entrenamiento finalizado ({finishedForCurrentDay.dia})
           </div>
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="rounded-xl bg-neutral-950 border border-neutral-800 py-2.5">
               <p className="text-[11px] text-neutral-400">Duración</p>
               <p className="text-sm font-semibold text-white">
-                {formatDuration(finishedSession.duracion_seg)}
+                {formatDuration(finishedForCurrentDay.duracion_seg)}
               </p>
             </div>
             <div className="rounded-xl bg-neutral-950 border border-neutral-800 py-2.5">
               <p className="text-[11px] text-neutral-400">Series</p>
               <p className="text-sm font-semibold text-white">
-                {finishedSession.series_totales}
+                {finishedForCurrentDay.series_totales}
               </p>
             </div>
             <div className="rounded-xl bg-neutral-950 border border-neutral-800 py-2.5">
               <p className="text-[11px] text-neutral-400">Ejercicios</p>
               <p className="text-sm font-semibold text-white">
-                {finishedSession.ejercicios_completados}
+                {finishedForCurrentDay.ejercicios_completados}
               </p>
             </div>
           </div>
