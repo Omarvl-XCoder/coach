@@ -5,6 +5,7 @@ import { BottomNav } from "@/components/nav/BottomNav";
 import {
   TodayWorkoutClient,
   type WorkoutLogRow,
+  type WorkoutSessionRow,
 } from "@/components/workout/TodayWorkoutClient";
 import type { WorkoutPlanJson } from "@/lib/schemas/workout";
 
@@ -40,37 +41,49 @@ export default async function HoyPage() {
     .toLowerCase();
   const todayName = WEEKDAY_MAP[weekdayEn] || "Lunes";
 
-  const [{ data: profile }, { data: target }, { data: plan }, { data: logs }] =
-    await Promise.all([
-      supabase.from("profile").select("*").eq("user_id", user.id).maybeSingle(),
-      supabase
-        .from("nutrition_targets")
-        .select("*")
-        .eq("user_id", user.id)
-        .order("vigente_desde", { ascending: false })
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-      supabase
-        .from("workout_plans")
-        .select("*")
-        .eq("user_id", user.id)
-        .order("version", { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-      supabase
-        .from("workout_logs")
-        .select("*")
-        .eq("user_id", user.id)
-        .order("fecha", { ascending: false })
-        .order("serie", { ascending: true })
-        .limit(300),
-    ]);
+  const [
+    { data: profile },
+    { data: target },
+    { data: plan },
+    { data: logs },
+    { data: todaySession },
+  ] = await Promise.all([
+    supabase.from("profile").select("*").eq("user_id", user.id).maybeSingle(),
+    supabase
+      .from("nutrition_targets")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("vigente_desde", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from("workout_plans")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("version", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from("workout_logs")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("fecha", { ascending: false })
+      .order("serie", { ascending: true })
+      .limit(300),
+    supabase
+      .from("workout_sessions")
+      .select("id, fecha, dia, duracion_seg, series_totales, ejercicios_completados")
+      .eq("user_id", user.id)
+      .eq("fecha", todayIso)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
 
   const allLogs = (logs ?? []) as WorkoutLogRow[];
   const todayLogs = allLogs.filter((l) => l.fecha === todayIso);
 
-  // Agrupa la sesión anterior más reciente por ejercicio (excluyendo hoy)
   const lastSessionByExercise: Record<string, WorkoutLogRow[]> = {};
   for (const log of allLogs) {
     if (log.fecha === todayIso) continue;
@@ -147,10 +160,6 @@ export default async function HoyPage() {
                 <h2 className="text-lg font-semibold text-white">
                   Activa tu rutina
                 </h2>
-                <p className="text-sm text-neutral-400">
-                  Carga tu rutina real del Excel o genera una nueva con Gemini en
-                  la pestaña Rutina.
-                </p>
                 <Link
                   href="/rutina"
                   className="flex items-center justify-center w-full h-12 rounded-xl bg-white text-black font-medium"
@@ -162,7 +171,9 @@ export default async function HoyPage() {
               <TodayWorkoutClient
                 plan={plan.json_plan as WorkoutPlanJson}
                 initialDayName={todayName}
+                todayIso={todayIso}
                 todayLogsInitial={todayLogs}
+                todaySessionInitial={(todaySession as WorkoutSessionRow | null) ?? null}
                 lastSessionByExercise={lastSessionByExercise}
                 pausaAumentosCarga={Boolean(profile.pausa_aumentos_carga)}
               />
