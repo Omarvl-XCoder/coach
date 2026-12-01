@@ -1,7 +1,6 @@
 "use client";
-
-import { useEffect, useState } from "react";
-import { Send, Sparkles, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Mic, MicOff, Send, Sparkles, Trash2 } from "lucide-react";
 
 interface FoodLogItem {
   id: string;
@@ -73,6 +72,27 @@ const QUICK_PROMPTS = [
   "¿Qué ceno para completar mis macros sin pasarme?",
 ];
 
+interface SpeechRecognitionEventLike {
+  results: {
+    length: number;
+    [index: number]: {
+      isFinal: boolean;
+      [index: number]: { transcript: string };
+    };
+  };
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((e: SpeechRecognitionEventLike) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
 export function NutritionChatTracker() {
   const [logs, setLogs] = useState<FoodLogItem[]>([]);
   const [totals, setTotals] = useState<MacroTotals>({
@@ -92,6 +112,57 @@ export function NutritionChatTracker() {
   const [sending, setSending] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const [listening, setListening] = useState(false);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+
+  function toggleMic() {
+    if (listening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setListening(false);
+      return;
+    }
+
+    const w = window as unknown as {
+      SpeechRecognition?: new () => SpeechRecognitionLike;
+      webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+    };
+    const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
+
+    if (!SpeechRec) {
+      setError(
+        "Tu navegador no soporta dictado directo; puedes usar el micrófono de tu teclado."
+      );
+      return;
+    }
+
+    setError(null);
+    const rec = new SpeechRec();
+    rec.lang = "es-MX";
+    rec.interimResults = true;
+    rec.continuous = false;
+
+    rec.onresult = (event) => {
+      let transcript = "";
+      for (let i = 0; i < event.results.length; i++) {
+        transcript += event.results[i][0].transcript;
+      }
+      setInput(transcript.trim());
+    };
+
+    rec.onerror = () => {
+      setListening(false);
+      setError("No se pudo escuchar el micrófono. Revisa el permiso en tu navegador.");
+    };
+
+    rec.onend = () => {
+      setListening(false);
+    };
+
+    recognitionRef.current = rec;
+    setListening(true);
+    rec.start();
+  }
 
   useEffect(() => {
     let active = true;
@@ -335,6 +406,10 @@ export function NutritionChatTracker() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (listening && recognitionRef.current) {
+              recognitionRef.current.stop();
+              setListening(false);
+            }
             void sendMessage(input);
           }}
           className="flex gap-2"
@@ -343,9 +418,30 @@ export function NutritionChatTracker() {
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ej. Comí 150g pollo, 2 tortillas y 1 plátano..."
+            placeholder={
+              listening
+                ? "Escuchando... habla ahora"
+                : "Ej. Comí 150g pollo, 2 tortillas y 1 plátano..."
+            }
             className="flex-1 h-12 rounded-xl bg-neutral-950 border border-neutral-800 px-3 text-sm text-white focus:outline-none focus:border-white"
           />
+          <button
+            type="button"
+            disabled={sending}
+            onClick={toggleMic}
+            className={`h-12 w-12 rounded-xl border flex items-center justify-center shrink-0 transition ${
+              listening
+                ? "bg-red-600 border-red-500 text-white animate-pulse"
+                : "bg-neutral-950 border-neutral-800 text-neutral-300 hover:text-white"
+            }`}
+            title={listening ? "Detener dictado" : "Dictar por voz"}
+          >
+            {listening ? (
+              <MicOff className="w-4 h-4" />
+            ) : (
+              <Mic className="w-4 h-4" />
+            )}
+          </button>
           <button
             type="submit"
             disabled={sending || !input.trim()}
