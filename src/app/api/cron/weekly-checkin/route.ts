@@ -2,6 +2,16 @@ import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+function formatMinsSecs(totalSeconds: number): string {
+  const hrs = Math.floor(totalSeconds / 3600);
+  const mins = Math.floor((totalSeconds % 3600) / 60);
+  const secs = totalSeconds % 60;
+  if (hrs > 0) {
+    return `${hrs}h ${mins}m`;
+  }
+  return `${mins}m ${String(secs).padStart(2, "0")}s`;
+}
+
 export async function GET(request: Request) {
   const cronSecret = process.env.CRON_SECRET;
   const authHeader = request.headers.get("authorization");
@@ -47,38 +57,88 @@ export async function GET(request: Request) {
     since.setDate(since.getDate() - 7);
     const sinceIso = since.toISOString().slice(0, 10);
 
-    const [{ data: profile }, { data: target }, { data: weekLogs }, { data: lastCheckin }] =
-      await Promise.all([
-        admin.from("profile").select("*").eq("user_id", user.id).maybeSingle(),
-        admin
-          .from("nutrition_targets")
-          .select("*")
-          .eq("user_id", user.id)
-          .order("vigente_desde", { ascending: false })
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-        admin
-          .from("workout_logs")
-          .select("fecha, ejercicio")
-          .eq("user_id", user.id)
-          .gte("fecha", sinceIso),
-        admin
-          .from("weekly_checkins")
-          .select("semana, peso_promedio, adherencia_dieta_pct")
-          .eq("user_id", user.id)
-          .order("semana", { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-      ]);
+    const [
+      { data: profile },
+      { data: target },
+      { data: weekLogs },
+      { data: weekWeights },
+      { data: weekSessions },
+      { data: lastCheckin },
+    ] = await Promise.all([
+      admin.from("profile").select("*").eq("user_id", user.id).maybeSingle(),
+      admin
+        .from("nutrition_targets")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("vigente_desde", { ascending: false })
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      admin
+        .from("workout_logs")
+        .select("fecha, ejercicio")
+        .eq("user_id", user.id)
+        .gte("fecha", sinceIso),
+      admin
+        .from("daily_weights")
+        .select("fecha, peso_kg")
+        .eq("user_id", user.id)
+        .gte("fecha", sinceIso)
+        .order("fecha", { ascending: true }),
+      admin
+        .from("workout_sessions")
+        .select("fecha, dia, duracion_seg")
+        .eq("user_id", user.id)
+        .gte("fecha", sinceIso),
+      admin
+        .from("weekly_checkins")
+        .select("semana, peso_promedio, adherencia_dieta_pct")
+        .eq("user_id", user.id)
+        .order("semana", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
 
     const diasMeta = profile?.dias_por_semana ?? 5;
     const fechasUnicas = new Set((weekLogs ?? []).map((l) => l.fecha));
-    const sesionesCompletadas = fechasUnicas.size;
+    const sesionesCompletadas = Math.max(
+      fechasUnicas.size,
+      (weekSessions ?? []).length
+    );
     const cumplimientoPct = Math.min(
       100,
       Math.round((sesionesCompletadas / Math.max(1, diasMeta)) * 100)
     );
+
+    // Promedio semanal de pesos diarios
+    const pesosList = weekWeights ?? [];
+    const promedioPesoSemana =
+      pesosList.length > 0
+        ? Number(
+            (
+              pesosList.reduce((acc, w) => acc + Number(w.peso_kg), 0) /
+              pesosList.length
+            ).toFixed(2)
+          )
+        : null;
+
+    // Tiempo total, promedio y día más largo en rutina
+    const sesionesList = weekSessions ?? [];
+    const tiempoTotalSeg = sesionesList.reduce(
+      (acc, s) => acc + Number(s.duracion_seg),
+      0
+    );
+    const tiempoPromedioSeg =
+      sesionesList.length > 0
+        ? Math.round(tiempoTotalSeg / sesionesList.length)
+        : null;
+
+    const sesionMasLarga =
+      sesionesList.length > 0
+        ? sesionesList.reduce((max, s) =>
+            Number(s.duracion_seg) > Number(max.duracion_seg) ? s : max
+          )
+        : null;
 
     const siguienteObjetivo = profile
       ? `${profile.meta_medible} (meta: ${profile.fecha_meta})`
@@ -97,16 +157,27 @@ export async function GET(request: Request) {
           <h1 style="font-size:22px; margin:0 0 16px; color:#ffffff;">Hora de tu check-in semanal</h1>
 
           <div style="background:#171717; border:1px solid #262626; border-radius:10px; padding:16px; margin-bottom:16px;">
-            <p style="margin:0 0 8px; font-size:14px;"><strong>Sesiones completadas (7 días):</strong> ${sesionesCompletadas} de ${diasMeta}</p>
-            <p style="margin:0 0 8px; font-size:14px;"><strong>Cumplimiento del plan:</strong> ${cumplimientoPct}%</p>
+            <p style="margin:0 0 8px; font-size:14px;"><strong>Sesiones completadas (7 días):</strong> ${sesionesCompletadas} de ${diasMeta} (${cumplimientoPct}%)</p>
+            <p style="margin:0 0 8px; font-size:14px;"><strong>Promedio semanal de peso:</strong> ${
+              promedioPesoSemana != null
+                ? `${promedioPesoSemana} kg (${pesosList.length} registros)`
+                : lastCheckin
+                  ? `${lastCheckin.peso_promedio} kg (último check-in)`
+                  : "Sin registros de peso esta semana"
+            }</p>
+            <p style="margin:0 0 8px; font-size:14px;"><strong>Tiempo en rutina (7 días):</strong> ${
+              tiempoPromedioSeg != null
+                ? `${formatMinsSecs(tiempoTotalSeg)} total · prom. ${formatMinsSecs(tiempoPromedioSeg)} por sesión`
+                : "Sin sesiones finalizadas con cronómetro esta semana"
+            }</p>
             ${
-              target
-                ? `<p style="margin:0 0 8px; font-size:14px;"><strong>Objetivo diario actual:</strong> ${target.calorias} kcal (${target.proteina_g}g P / ${target.carbohidratos_g}g C / ${target.grasa_g}g G)</p>`
+              sesionMasLarga
+                ? `<p style="margin:0 0 8px; font-size:14px;"><strong>Día que más duraste:</strong> ${sesionMasLarga.dia} (${sesionMasLarga.fecha}) — ${formatMinsSecs(Number(sesionMasLarga.duracion_seg))}</p>`
                 : ""
             }
             ${
-              lastCheckin
-                ? `<p style="margin:0 0 8px; font-size:14px;"><strong>Último peso registrado:</strong> ${lastCheckin.peso_promedio} kg (adherencia ${lastCheckin.adherencia_dieta_pct}%)</p>`
+              target
+                ? `<p style="margin:0 0 8px; font-size:14px;"><strong>Objetivo diario actual:</strong> ${target.calorias} kcal (${target.proteina_g}g P / ${target.carbohidratos_g}g C / ${target.grasa_g}g G)</p>`
                 : ""
             }
             <p style="margin:0; font-size:14px;"><strong>Siguiente objetivo:</strong> ${siguienteObjetivo}</p>
@@ -134,6 +205,16 @@ export async function GET(request: Request) {
         sesionesCompletadas,
         diasMeta,
         cumplimientoPct,
+        promedioPesoSemana,
+        tiempoTotalSeg,
+        tiempoPromedioSeg,
+        diaMasLargo: sesionMasLarga
+          ? {
+              dia: sesionMasLarga.dia,
+              fecha: sesionMasLarga.fecha,
+              duracion_seg: sesionMasLarga.duracion_seg,
+            }
+          : null,
         siguienteObjetivo,
       },
     });

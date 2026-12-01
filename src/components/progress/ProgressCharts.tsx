@@ -11,9 +11,13 @@ import {
   CartesianGrid,
 } from "recharts";
 
-export interface CheckinPoint {
-  semana: string;
-  peso_promedio: number;
+export interface WeightPoint {
+  fecha: string;
+  peso_kg: number;
+}
+
+export interface MeasurementPoint {
+  fecha: string;
   cintura_cm: number | null;
   cadera_cm: number | null;
   brazo_cm: number | null;
@@ -27,11 +31,16 @@ export interface ExerciseLoadPoint {
 }
 
 interface Props {
-  checkins: CheckinPoint[];
+  weights: WeightPoint[];
+  measurements: MeasurementPoint[];
   exerciseLoads: ExerciseLoadPoint[];
 }
 
-export function ProgressCharts({ checkins, exerciseLoads }: Props) {
+export function ProgressCharts({
+  weights,
+  measurements,
+  exerciseLoads,
+}: Props) {
   const exercises = useMemo(
     () => Array.from(new Set(exerciseLoads.map((e) => e.ejercicio))),
     [exerciseLoads]
@@ -54,24 +63,23 @@ export function ProgressCharts({ checkins, exerciseLoads }: Props) {
 
   return (
     <div className="space-y-4">
-      {/* Gráfica 1: Peso promedio */}
       <section className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 space-y-3">
-        <h2 className="text-sm font-semibold text-white">Peso promedio (kg)</h2>
-        {checkins.length === 0 ? (
+        <h2 className="text-sm font-semibold text-white">Peso diario (kg)</h2>
+        {weights.length === 0 ? (
           <p className="text-xs text-neutral-400">
-            Registra tu primer check-in para ver la curva de peso.
+            Registra tu peso diario en Check-in para ver tu evolución.
           </p>
         ) : (
-          <div className="h-52 w-full">
+          <div className="w-full">
             <ResponsiveContainer width="100%" height={220}>
-              <LineChart data={checkins}>
+              <LineChart data={weights}>
                 <CartesianGrid stroke="#262626" strokeDasharray="3 3" />
-                <XAxis dataKey="semana" stroke="#a3a3a3" fontSize={11} />
+                <XAxis dataKey="fecha" stroke="#a3a3a3" fontSize={11} />
                 <YAxis stroke="#a3a3a3" fontSize={11} domain={["auto", "auto"]} />
                 <Tooltip contentStyle={tooltipStyle} />
                 <Line
                   type="monotone"
-                  dataKey="peso_promedio"
+                  dataKey="peso_kg"
                   name="Peso (kg)"
                   stroke="#ffffff"
                   strokeWidth={2}
@@ -83,21 +91,20 @@ export function ProgressCharts({ checkins, exerciseLoads }: Props) {
         )}
       </section>
 
-      {/* Gráfica 2: Medidas */}
       <section className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 space-y-3">
         <h2 className="text-sm font-semibold text-white">
           Medidas corporales (cm)
         </h2>
-        {checkins.length === 0 ? (
+        {measurements.length === 0 ? (
           <p className="text-xs text-neutral-400">
-            Agrega cintura, cadera o brazo en tus check-ins para graficarlos.
+            Registra tus medidas en la pestaña Medidas cuando decidas tomarlas.
           </p>
         ) : (
-          <div className="h-52 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={checkins}>
+          <div className="w-full">
+            <ResponsiveContainer width="100%" height={220}>
+              <LineChart data={measurements}>
                 <CartesianGrid stroke="#262626" strokeDasharray="3 3" />
-                <XAxis dataKey="semana" stroke="#a3a3a3" fontSize={11} />
+                <XAxis dataKey="fecha" stroke="#a3a3a3" fontSize={11} />
                 <YAxis stroke="#a3a3a3" fontSize={11} domain={["auto", "auto"]} />
                 <Tooltip contentStyle={tooltipStyle} />
                 <Line
@@ -130,7 +137,6 @@ export function ProgressCharts({ checkins, exerciseLoads }: Props) {
         )}
       </section>
 
-      {/* Gráfica 3: Carga de ejercicios principales */}
       <section className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-white">
@@ -156,8 +162,8 @@ export function ProgressCharts({ checkins, exerciseLoads }: Props) {
             Registra series en «Hoy» para ver tu progresión de cargas.
           </p>
         ) : (
-          <div className="h-52 w-full">
-            <ResponsiveContainer width="100%" height="100%">
+          <div className="w-full">
+            <ResponsiveContainer width="100%" height={220}>
               <LineChart data={selectedLoadSeries}>
                 <CartesianGrid stroke="#262626" strokeDasharray="3 3" />
                 <XAxis dataKey="fecha" stroke="#a3a3a3" fontSize={11} />

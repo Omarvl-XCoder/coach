@@ -3,7 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { BottomNav } from "@/components/nav/BottomNav";
 import {
   ProgressCharts,
-  type CheckinPoint,
+  type WeightPoint,
+  type MeasurementPoint,
   type ExerciseLoadPoint,
 } from "@/components/progress/ProgressCharts";
 
@@ -17,30 +18,71 @@ export default async function ProgresoPage() {
     redirect("/login");
   }
 
-  const [{ data: checkins }, { data: logs }, { data: adjustments }] =
-    await Promise.all([
-      supabase
-        .from("weekly_checkins")
-        .select("semana, peso_promedio, cintura_cm, cadera_cm, brazo_cm")
-        .eq("user_id", user.id)
-        .order("semana", { ascending: true })
-        .limit(24),
-      supabase
-        .from("workout_logs")
-        .select("fecha, ejercicio, peso_kg, unidad_carga")
-        .eq("user_id", user.id)
-        .order("fecha", { ascending: true })
-        .limit(500),
-      supabase
-        .from("adjustments")
-        .select("*")
-        .eq("user_id", user.id)
-        .order("fecha", { ascending: false })
-        .order("created_at", { ascending: false })
-        .limit(30),
-    ]);
+  const [
+    { data: dailyWeights },
+    { data: checkins },
+    { data: measurements },
+    { data: logs },
+    { data: adjustments },
+  ] = await Promise.all([
+    supabase
+      .from("daily_weights")
+      .select("fecha, peso_kg")
+      .eq("user_id", user.id)
+      .order("fecha", { ascending: true })
+      .limit(90),
+    supabase
+      .from("weekly_checkins")
+      .select("semana, peso_promedio, cintura_cm, cadera_cm, brazo_cm")
+      .eq("user_id", user.id)
+      .order("semana", { ascending: true })
+      .limit(24),
+    supabase
+      .from("body_measurements")
+      .select("fecha, cintura_cm, cadera_cm, brazo_cm")
+      .eq("user_id", user.id)
+      .order("fecha", { ascending: true })
+      .limit(24),
+    supabase
+      .from("workout_logs")
+      .select("fecha, ejercicio, peso_kg, unidad_carga")
+      .eq("user_id", user.id)
+      .order("fecha", { ascending: true })
+      .limit(500),
+    supabase
+      .from("adjustments")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("fecha", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(30),
+  ]);
 
-  // Calcula la carga máxima por ejercicio y fecha
+  // Usa pesos diarios si existen; si no, cae al peso promedio semanal
+  const weightSeries: WeightPoint[] =
+    dailyWeights && dailyWeights.length > 0
+      ? dailyWeights.map((w) => ({ fecha: w.fecha, peso_kg: Number(w.peso_kg) }))
+      : (checkins ?? []).map((c) => ({
+          fecha: c.semana,
+          peso_kg: Number(c.peso_promedio),
+        }));
+
+  // Usa medidas manuales si existen; si no, las previas de weekly_checkins
+  const measurementSeries: MeasurementPoint[] =
+    measurements && measurements.length > 0
+      ? (measurements as MeasurementPoint[])
+      : (checkins ?? [])
+          .filter(
+            (c) =>
+              c.cintura_cm != null || c.cadera_cm != null || c.brazo_cm != null
+          )
+          .map((c) => ({
+            fecha: c.semana,
+            cintura_cm: c.cintura_cm,
+            cadera_cm: c.cadera_cm,
+            brazo_cm: c.brazo_cm,
+          }));
+
   const maxMap = new Map<string, ExerciseLoadPoint>();
   for (const l of logs ?? []) {
     const key = `${l.ejercicio}__${l.fecha}`;
@@ -72,7 +114,8 @@ export default async function ProgresoPage() {
         </div>
 
         <ProgressCharts
-          checkins={(checkins ?? []) as CheckinPoint[]}
+          weights={weightSeries}
+          measurements={measurementSeries}
           exerciseLoads={exerciseLoads}
         />
 
