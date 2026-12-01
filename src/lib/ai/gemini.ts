@@ -26,7 +26,7 @@ export async function generateStructuredJson<T>(
     throw new Error("Falta GOOGLE_API_KEY en tus variables de entorno (.env.local).");
   }
 
-  const model = process.env.GOOGLE_MODEL || "gemini-2.5-flash-lite";
+  const model = process.env.GOOGLE_MODEL || "gemini-3.5-flash-lite";
   const ai = new GoogleGenAI({ apiKey });
 
   const response = await ai.models.generateContent({
