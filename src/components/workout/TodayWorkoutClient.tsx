@@ -276,8 +276,8 @@ export function TodayWorkoutClient({
         </div>
       )}
 
-      {/* Resumen si ya terminó el entrenamiento de hoy */}
-      {finishedForCurrentDay && !isWorkoutActive &&  (
+     {/* Resumen si ya terminó el entrenamiento del día seleccionado */}
+      {finishedForCurrentDay && !isWorkoutActive && (
         <section className="rounded-2xl border border-neutral-700 bg-neutral-900/80 p-5 space-y-3">
           <div className="flex items-center gap-2 text-white font-semibold">
             <CheckCircle2 className="w-5 h-5" />
@@ -317,7 +317,7 @@ export function TodayWorkoutClient({
       )}
 
       {/* Pantalla previa: botón Iniciar entrenamiento */}
-      {!isWorkoutActive && !finishedSession && (
+      {!isWorkoutActive && !finishedForCurrentDay && (
         <section className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-5 space-y-4">
           <div className="space-y-1">
             <p className="text-xs uppercase tracking-wider text-neutral-400">
