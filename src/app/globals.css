@@ -2,9 +2,94 @@
 
 :root {
   color-scheme: dark;
+
+  /* Superficies OLED */
+  --canvas: #000000;
+  --surface-1: #141416;
+  --surface-2: #1c1c1e;
+  --surface-3: #252527;
+  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline-strong: rgba(255, 255, 255, 0.16);
+
+  /* Textos con contraste alto */
+  --ink: #ffffff;
+  --ink-secondary: #a1a1a6;
+  --ink-tertiary: #6e6e73;
+
+  /* Acción principal estilo Nike */
+  --cta-bg: #ffffff;
+  --cta-ink: #000000;
+
+  /* Semánticos */
+  --accent-success: #30d158;
+  --accent-warning: #ffd60a;
+  --accent-danger: #ff453a;
+  --accent-info: #0a84ff;
 }
 
+@theme inline {
+  --font-sans: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+html,
 body {
-  background-color: #0a0a0a;
-  color: #f5f5f5;
+  background-color: var(--canvas);
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+/* Tipografía de impacto con tracking óptico */
+.display-title {
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+  font-weight: 700;
+  text-wrap: balance;
+}
+
+/* Cifras que no brincan (cronómetro, pesos, kcal, macros) */
+.metric-num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* Respuesta táctil instantánea al tocar (estilo Apple) */
+.tactile {
+  transition: transform 120ms cubic-bezier(0.2, 0, 0, 1), background-color 150ms ease, opacity 150ms ease;
+  touch-action: manipulation;
+}
+
+.tactile:active {
+  transform: scale(0.97);
+}
+
+/* Superficie translúcida iOS para barras flotantes */
+.ios-glass {
+  background: rgba(20, 20, 22, 0.78);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* Safe area para iPhone */
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+/* Accesibilidad: movimiento y transparencia reducidos */
+@media (prefers-reduced-motion: reduce) {
+  .tactile,
+  .tactile:active {
+    transition: none;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .ios-glass {
+    background: #141416;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }

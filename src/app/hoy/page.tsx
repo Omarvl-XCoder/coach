@@ -8,6 +8,9 @@ import {
   type WorkoutSessionRow,
 } from "@/components/workout/TodayWorkoutClient";
 import type { WorkoutPlanJson } from "@/lib/schemas/workout";
+import { SectionCard } from "@/components/ui/Surface";
+import { AnimatedContent } from "@/components/motion/AnimatedContent";
+import { CountUp } from "@/components/motion/CountUp";
 
 const WEEKDAY_MAP: Record<string, string> = {
   monday: "Lunes",
@@ -96,87 +99,103 @@ export default async function HoyPage() {
   }
 
   return (
-    <div className="min-h-screen bg-neutral-950 text-neutral-100 pb-24">
+    <div className="min-h-screen bg-[var(--canvas)] text-[var(--ink)] pb-28">
       <BottomNav />
-      <main className="max-w-lg mx-auto p-4 space-y-4">
+      <main className="max-w-lg mx-auto px-4 pt-4 space-y-5">
         {!profile ? (
-          <section className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-5 space-y-4">
-            <h1 className="text-xl font-semibold text-white">
-              Completa tu perfil inicial
-            </h1>
-            <Link
-              href="/onboarding"
-              className="flex items-center justify-center w-full h-12 rounded-xl bg-white text-black font-medium"
-            >
-              Iniciar Onboarding
-            </Link>
-          </section>
+          <AnimatedContent>
+            <SectionCard className="space-y-4">
+              <h1 className="display-title text-2xl text-white">
+                Completa tu perfil inicial
+              </h1>
+              <Link
+                href="/onboarding"
+                className="tactile flex items-center justify-center w-full min-h-[48px] rounded-full bg-white text-black font-semibold text-sm"
+              >
+                Iniciar Onboarding
+              </Link>
+            </SectionCard>
+          </AnimatedContent>
         ) : (
           <>
             {target && (
-              <section className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs uppercase tracking-wider text-neutral-400">
-                    Metas de hoy ({profile.objetivo})
-                  </span>
-                  <Link
-                    href="/onboarding"
-                    className="text-xs text-neutral-300 underline"
-                  >
-                    Editar perfil
-                  </Link>
-                </div>
-                <div className="grid grid-cols-4 gap-2 text-center">
-                  <div className="rounded-xl bg-neutral-950 border border-neutral-800 py-2">
-                    <p className="text-[11px] text-neutral-400">Kcal</p>
-                    <p className="text-sm font-semibold text-white">
-                      {target.calorias}
-                    </p>
+              <AnimatedContent>
+                <SectionCard className="space-y-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-secondary)]">
+                        Meta diaria · {profile.objetivo}
+                      </p>
+                      <div className="mt-1 flex items-baseline gap-1.5">
+                        <CountUp
+                          to={target.calorias}
+                          className="display-title text-4xl text-white"
+                        />
+                        <span className="text-sm font-medium text-[var(--ink-secondary)]">
+                          kcal
+                        </span>
+                      </div>
+                    </div>
+                    <Link
+                      href="/onboarding"
+                      className="tactile rounded-full bg-[var(--surface-2)] px-3 py-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:text-white"
+                    >
+                      Editar
+                    </Link>
                   </div>
-                  <div className="rounded-xl bg-neutral-950 border border-neutral-800 py-2">
-                    <p className="text-[11px] text-neutral-400">Prot</p>
-                    <p className="text-sm font-semibold text-white">
-                      {target.proteina_g}g
-                    </p>
+
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div className="rounded-2xl bg-[var(--surface-2)] px-3 py-2.5">
+                      <p className="text-[11px] text-[var(--ink-secondary)]">Proteína</p>
+                      <p className="mt-0.5 text-base font-bold text-[var(--accent-info)]">
+                        <CountUp to={target.proteina_g} suffix="g" separator="" />
+                      </p>
+                    </div>
+                    <div className="rounded-2xl bg-[var(--surface-2)] px-3 py-2.5">
+                      <p className="text-[11px] text-[var(--ink-secondary)]">Carbs</p>
+                      <p className="mt-0.5 text-base font-bold text-[var(--accent-success)]">
+                        <CountUp to={target.carbohidratos_g} suffix="g" separator="" />
+                      </p>
+                    </div>
+                    <div className="rounded-2xl bg-[var(--surface-2)] px-3 py-2.5">
+                      <p className="text-[11px] text-[var(--ink-secondary)]">Grasa</p>
+                      <p className="mt-0.5 text-base font-bold text-[var(--accent-warning)]">
+                        <CountUp to={target.grasa_g} suffix="g" separator="" />
+                      </p>
+                    </div>
                   </div>
-                  <div className="rounded-xl bg-neutral-950 border border-neutral-800 py-2">
-                    <p className="text-[11px] text-neutral-400">Carbs</p>
-                    <p className="text-sm font-semibold text-white">
-                      {target.carbohidratos_g}g
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-neutral-950 border border-neutral-800 py-2">
-                    <p className="text-[11px] text-neutral-400">Grasa</p>
-                    <p className="text-sm font-semibold text-white">
-                      {target.grasa_g}g
-                    </p>
-                  </div>
-                </div>
-              </section>
+                </SectionCard>
+              </AnimatedContent>
             )}
 
             {!plan ? (
-              <section className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-5 space-y-3">
-                <h2 className="text-lg font-semibold text-white">
-                  Activa tu rutina
-                </h2>
-                <Link
-                  href="/rutina"
-                  className="flex items-center justify-center w-full h-12 rounded-xl bg-white text-black font-medium"
-                >
-                  Ir a Rutina
-                </Link>
-              </section>
+              <AnimatedContent delay={0.06}>
+                <SectionCard className="space-y-3">
+                  <h2 className="display-title text-xl text-white">
+                    Activa tu rutina
+                  </h2>
+                  <Link
+                    href="/rutina"
+                    className="tactile flex items-center justify-center w-full min-h-[48px] rounded-full bg-white text-black font-semibold text-sm"
+                  >
+                    Ir a Rutina
+                  </Link>
+                </SectionCard>
+              </AnimatedContent>
             ) : (
-              <TodayWorkoutClient
-                plan={plan.json_plan as WorkoutPlanJson}
-                initialDayName={todayName}
-                todayIso={todayIso}
-                todayLogsInitial={todayLogs}
-                todaySessionInitial={(todaySession as WorkoutSessionRow | null) ?? null}
-                lastSessionByExercise={lastSessionByExercise}
-                pausaAumentosCarga={Boolean(profile.pausa_aumentos_carga)}
-              />
+              <AnimatedContent delay={0.06}>
+                <TodayWorkoutClient
+                  plan={plan.json_plan as WorkoutPlanJson}
+                  initialDayName={todayName}
+                  todayIso={todayIso}
+                  todayLogsInitial={todayLogs}
+                  todaySessionInitial={
+                    (todaySession as WorkoutSessionRow | null) ?? null
+                  }
+                  lastSessionByExercise={lastSessionByExercise}
+                  pausaAumentosCarga={Boolean(profile.pausa_aumentos_carga)}
+                />
+              </AnimatedContent>
             )}
           </>
         )}

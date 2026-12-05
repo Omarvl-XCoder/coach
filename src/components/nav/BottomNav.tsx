@@ -33,31 +33,53 @@ export function BottomNav() {
 
   return (
     <>
-      <header className="sticky top-0 z-20 bg-neutral-950/90 backdrop-blur border-b border-neutral-800 px-4 h-14 flex items-center justify-between">
-        <span className="font-semibold tracking-tight text-white">Coach</span>
-        <button
-          onClick={handleSignOut}
-          className="inline-flex items-center gap-1.5 text-xs text-neutral-400 hover:text-white px-2.5 py-1.5 rounded-lg border border-neutral-800"
-        >
-          <LogOut className="w-3.5 h-3.5" />
-          Salir
-        </button>
+      <header className="sticky top-0 z-30 bg-black/75 backdrop-blur-xl px-4 h-14 flex items-center justify-between">
+        <div className="max-w-lg mx-auto w-full flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="h-2 w-2 rounded-full bg-white" aria-hidden="true" />
+            <span className="text-[17px] font-bold tracking-[-0.03em] text-white">
+              Coach
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="tactile inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:text-white px-3 py-1.5 rounded-full bg-[var(--surface-2)]"
+            aria-label="Cerrar sesión"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            Salir
+          </button>
+        </div>
       </header>
 
-      <nav className="fixed bottom-0 inset-x-0 z-20 bg-neutral-950/95 backdrop-blur border-t border-neutral-800">
-        <div className="max-w-lg mx-auto grid grid-cols-5 h-16">
+      <nav
+        aria-label="Navegación principal"
+        className="fixed bottom-0 inset-x-0 z-30 ios-glass pb-safe"
+      >
+        <div className="max-w-lg mx-auto grid grid-cols-5 pt-2 px-1.5">
           {links.map(({ href, label, icon: Icon }) => {
             const active = pathname.startsWith(href);
             return (
               <Link
                 key={href}
                 href={href}
-                className={`flex flex-col items-center justify-center gap-1 text-[11px] transition ${
-                  active ? "text-white font-medium" : "text-neutral-500"
+                aria-current={active ? "page" : undefined}
+                className={`tactile flex flex-col items-center justify-center gap-1 py-1.5 rounded-2xl text-[11px] min-h-[48px] ${
+                  active
+                    ? "text-white font-semibold"
+                    : "text-[var(--ink-secondary)] hover:text-white"
                 }`}
               >
-                <Icon className="w-5 h-5" />
-                <span>{label}</span>
+                <span
+                  className={`flex items-center justify-center w-11 h-7 rounded-full transition-colors duration-150 ${
+                    active ? "bg-white text-black" : "bg-transparent"
+                  }`}
+                >
+                  <Icon className="w-[18px] h-[18px]" strokeWidth={active ? 2.4 : 1.9} />
+                </span>
+                <span className="leading-none">{label}</span>
               </Link>
             );
           })}
