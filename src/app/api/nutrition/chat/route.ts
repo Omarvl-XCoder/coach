@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+
 import { generateStructuredJson } from "@/lib/ai/gemini";
+import { getApiSupabase } from "@/lib/supabase/api-auth";
 import {
   FoodChatRequestSchema,
   NutritionChatAiSchema,
@@ -34,11 +35,8 @@ function summarizeTotals(logs: FoodLogRow[]) {
   };
 }
 
-export async function GET() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+export async function GET(request: Request) {
+  const { supabase, user } = await getApiSupabase(request);
 
   if (!user) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
@@ -74,10 +72,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getApiSupabase(request);
+  
 
   if (!user) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
@@ -213,10 +209,8 @@ Devuelve ÚNICAMENTE un JSON con esta forma exacta:
 }
 
 export async function DELETE(request: Request) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getApiSupabase(request);
+  
 
   if (!user) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
