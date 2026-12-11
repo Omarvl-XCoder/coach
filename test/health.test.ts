@@ -209,6 +209,59 @@ describe("Health Auto Export / Atajos", () => {
     expect(workouts[0].fc_promedio).toBe(112);
   });
 
+  it("normaliza la salida directa de Atajos de iOS (listas separadas por saltos de línea sin inicio/fin)", () => {
+    const { workouts, origen } = normalizeIngestPayload(
+      {
+        tipo: "Fuerza",
+        fuente: "AirPods Pro 3",
+        kcal: "45.5\n60.2\n54.3\n120",
+        duracion_min: "1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1",
+        fc_valores: "110\n128\n145\n162\n130",
+        fc_fechas:
+          "2026-12-11T18:00:00-06:00\n2026-12-11T18:10:00-06:00\n2026-12-11T18:20:00-06:00\n2026-12-11T18:35:00-06:00\n2026-12-11T18:45:00-06:00",
+      },
+      TZ
+    );
+    expect(origen).toBe("atajo");
+    expect(workouts).toHaveLength(1);
+    const w = workouts[0];
+    expect(w.tipo).toBe("fuerza");
+    expect(w.fecha).toBe("2026-12-11");
+    expect(w.duracion_seg).toBe(2700);
+    expect(w.kcal_activas).toBe(280);
+    expect(w.fc_min).toBe(110);
+    expect(w.fc_max).toBe(162);
+    expect(w.fc_promedio).toBe(135);
+    expect(w.fc_muestras).toHaveLength(5);
+    expect(w.fc_muestras?.[0]).toEqual({ t: 0, bpm: 110 });
+    expect(w.fc_muestras?.[4]).toEqual({ t: 2700, bpm: 130 });
+  });
+
+  it("distribuye fc_valores si el Atajo no manda fc_fechas ISO y usa now - duración", () => {
+    const now = new Date("2026-12-11T19:00:00-06:00");
+    const { workouts } = normalizeIngestPayload(
+      {
+        tipo: "Fuerza",
+        kcal: "320 kcal",
+        duracion_min: "40",
+        fc_valores: "100\n140\n160",
+      },
+      TZ,
+      now
+    );
+    expect(workouts).toHaveLength(1);
+    const w = workouts[0];
+    expect(w.duracion_seg).toBe(2400);
+    expect(w.inicio).toBe("2026-12-12T00:20:00.000Z");
+    expect(w.fin).toBe("2026-12-12T01:00:00.000Z");
+    expect(w.kcal_activas).toBe(320);
+    expect(w.fc_muestras).toEqual([
+      { t: 0, bpm: 100 },
+      { t: 1200, bpm: 140 },
+      { t: 2400, bpm: 160 },
+    ]);
+  });
+
   it("el mismo entreno desde XML y Health Auto Export genera el mismo id", () => {
     const xml = parseWorkoutXml(WORKOUT_XML, TZ)!;
     const { workouts } = normalizeIngestPayload(

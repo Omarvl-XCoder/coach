@@ -38,7 +38,7 @@ export function HealthSyncPanel({
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const [tab, setTab] = useState<"export" | "webhook">("export");
+  const [tab, setTab] = useState<"export" | "webhook">("webhook");
   const [range, setRange] = useState<RangeKey>("90");
   const [incluirFc, setIncluirFc] = useState(true);
 
@@ -153,13 +153,12 @@ export function HealthSyncPanel({
 
   const shortcutExample = JSON.stringify(
     {
-      tipo: "Entrenamiento de fuerza tradicional",
-      inicio: "2026-12-11T18:00:00-06:00",
-      duracion_min: 50,
-      kcal: 380,
-      fc_promedio: 132,
-      fc_max: 168,
+      tipo: "Fuerza",
       fuente: "AirPods Pro 3",
+      kcal: "<Muestras de Energía activa (Valor)>",
+      duracion_min: "<Muestras de Minutos de ejercicio (Valor)>",
+      fc_valores: "<Muestras de Frecuencia cardiaca (Valor)>",
+      fc_fechas: "<Muestras de Frecuencia cardiaca (Fecha de inicio, ISO 8601)>",
     },
     null,
     2
@@ -377,32 +376,10 @@ export function HealthSyncPanel({
           </div>
 
           <div className="rounded-2xl bg-[var(--surface-2)] p-3.5 space-y-2">
-            <div className="flex items-center gap-2 text-white font-semibold">
-              <Smartphone className="w-4 h-4 text-[var(--accent-info)]" />
-              Opción A: App Health Auto Export (automático con curva de FC)
-            </div>
-            <ol className="list-decimal list-inside space-y-1">
-              <li>
-                Crea una automatización tipo <strong className="text-white">REST API</strong>{" "}
-                apuntando a la URL de arriba.
-              </li>
-              <li>
-                En <strong className="text-white">Headers</strong> agrega:{" "}
-                <code className="font-mono text-white">
-                  Authorization: Bearer TU_HEALTH_INGEST_TOKEN
-                </code>
-              </li>
-              <li>
-                Formato <strong className="text-white">JSON v2</strong>, activa{" "}
-                <strong className="text-white">Workouts</strong> (incluyendo Heart Rate).
-              </li>
-            </ol>
-          </div>
-
-          <div className="rounded-2xl bg-[var(--surface-2)] p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-white font-semibold">
-                Opción B: Atajo de iOS (gratis)
+              <span className="inline-flex items-center gap-2 text-white font-semibold">
+                <Smartphone className="w-4 h-4 text-[var(--accent-success)]" />
+                Atajo de iOS (Gratis y automático)
               </span>
               <button
                 type="button"
@@ -410,17 +387,45 @@ export function HealthSyncPanel({
                 className="tactile inline-flex items-center gap-1 rounded-full bg-[var(--surface-3)] px-2.5 py-1 text-[11px] font-medium text-white"
               >
                 <Copy className="w-3 h-3" />
-                {copiedKey === "json" ? "Copiado" : "Copiar JSON"}
+                {copiedKey === "json" ? "Copiado" : "Copiar campos"}
               </button>
             </div>
-            <p>
-              Usa la acción <strong className="text-white">Obtener contenido de URL</strong>{" "}
-              (método POST, header <code className="font-mono text-white">x-coach-token</code>)
-              con este cuerpo:
-            </p>
+            <ol className="list-decimal list-inside space-y-1">
+              <li>
+                Abre <strong className="text-white">Atajos → Automatización → + → Entrenamiento</strong>{" "}
+                → elige <strong className="text-white">Al finalizar</strong> y{" "}
+                <strong className="text-white">Ejecutar inmediatamente</strong>.
+              </li>
+              <li>
+                Agrega 3 acciones <strong className="text-white">Buscar muestras de Salud</strong>{" "}
+                (en los últimos <strong className="text-white">90 minutos</strong>):{" "}
+                <strong className="text-white">Frecuencia cardiaca</strong>,{" "}
+                <strong className="text-white">Energía activa</strong> y{" "}
+                <strong className="text-white">Minutos de ejercicio</strong>.
+              </li>
+              <li>
+                Agrega <strong className="text-white">Obtener contenido de URL</strong> con método{" "}
+                <strong className="text-white">POST</strong>, header{" "}
+                <code className="font-mono text-white">x-coach-token</code> y cuerpo JSON con estos
+                campos (Coach suma las muestras y calcula tu curva de pulso automáticamente):
+              </li>
+            </ol>
             <pre className="overflow-x-auto rounded-xl bg-black/70 p-2.5 font-mono text-[10px] text-[var(--ink-secondary)]">
               {shortcutExample}
             </pre>
+          </div>
+
+          <div className="rounded-2xl bg-[var(--surface-2)] p-3.5 space-y-2">
+            <div className="flex items-center gap-2 text-white font-semibold">
+              <Smartphone className="w-4 h-4 text-[var(--accent-info)]" />
+              Alternativa: App Health Auto Export (de pago)
+            </div>
+            <p>
+              Automatización <strong className="text-white">REST API</strong> a la URL de arriba,
+              header <code className="font-mono text-white">Authorization: Bearer TU_TOKEN</code>,
+              formato <strong className="text-white">JSON v2</strong>,{" "}
+              <strong className="text-white">Workouts</strong> con Heart Rate activado.
+            </p>
           </div>
         </div>
       )}

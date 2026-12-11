@@ -585,9 +585,51 @@ function pick(obj: Loose, keys: string[]): unknown {
   return undefined;
 }
 
-/** Acepta 123, "123", { qty: 123, units: "kcal" } o un arreglo de muestras [{ qty }]. */
+function parseNumericString(raw: string): { qty: number | null; units: string | null } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { qty: null, units: null };
+  const plain = toNumber(trimmed);
+  if (plain !== null) return { qty: plain, units: null };
+  // Acepta valores con unidad pegada como "380 kcal", "4.2 km", "135 lpm"
+  const m = trimmed.match(/^(-?\d+(?:[.,]\d+)?)\s*([a-zA-Z/%]+)?/);
+  if (!m) return { qty: null, units: null };
+  return { qty: toNumber(m[1]), units: m[2] ?? null };
+}
+
+function splitList(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value;
+  if (typeof value === "string") {
+    return value
+      .split(/[\r\n;]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+/**
+ * Acepta 123, "123", "12.5\n14.2" (lista de Atajos iOS), { qty: 123, units: "kcal" }
+ * o un arreglo de muestras [{ qty }]. Cuando recibe varias muestras, las suma.
+ */
 function quantity(value: unknown): { qty: number | null; units: string | null } {
   if (value === undefined || value === null) return { qty: null, units: null };
+  if (typeof value === "string") {
+    const parts = splitList(value);
+    if (parts.length === 0) return { qty: null, units: null };
+    if (parts.length === 1) return parseNumericString(String(parts[0]));
+    let sum = 0;
+    let units: string | null = null;
+    let any = false;
+    for (const p of parts) {
+      const q = parseNumericString(String(p));
+      if (q.qty !== null) {
+        sum += q.qty;
+        any = true;
+        units ||= q.units;
+      }
+    }
+    return { qty: any ? sum : null, units };
+  }
   if (Array.isArray(value)) {
     let sum = 0;
     let units: string | null = null;
@@ -613,27 +655,54 @@ function quantity(value: unknown): { qty: number | null; units: string | null } 
 }
 
 /**
- * Normaliza un entrenamiento "flexible" (Health Auto Export v1/v2 o Atajo).
- * Devuelve null si no tiene fechas válidas.
+ * Normaliza un entrenamiento "flexible" (Health Auto Export v1/v2 o Atajo de iOS).
+ * En Atajos de iOS permite omitir `inicio`/`fin` si se envían `fc_fechas` o `duracion_min`,
+ * y acepta listas separadas por saltos de línea (salida directa de «Buscar muestras de Salud»).
  */
 export function normalizeLooseWorkout(
   raw: Loose,
   origen: HealthOrigin,
-  timeZone: string
+  timeZone: string,
+  now: Date = new Date()
 ): NormalizedWorkout | null {
-  const start = parseAppleDate(pick(raw, ["start", "inicio", "startDate", "start_date"]));
+  let start = parseAppleDate(pick(raw, ["start", "inicio", "startDate", "start_date"]));
   let end = parseAppleDate(pick(raw, ["end", "fin", "endDate", "end_date"]));
-  if (!start) return null;
+
+  // Listas crudas desde Atajos de iOS (Buscar muestras de Salud → Frecuencia cardiaca)
+  const rawHrVals = splitList(pick(raw, ["fc_valores", "heartRateValues", "fc_lista"]));
+  const hrValues = rawHrVals
+    .map((v) => (typeof v === "string" ? parseNumericString(v).qty : quantity(v).qty))
+    .filter((n): n is number => n !== null && n > 25 && n < 250);
+  const rawHrDates = splitList(pick(raw, ["fc_fechas", "heartRateDates", "fc_horas"]));
+  const hrDates = rawHrDates.map((d) => parseAppleDate(d));
+  const validHrDates = hrDates
+    .filter((d): d is Date => d !== null)
+    .sort((a, b) => a.getTime() - b.getTime());
 
   let durationSec: number | null = null;
-  const durMin = toNumber(pick(raw, ["duracion_min", "durationMinutes", "minutos"]));
+  const durMin = quantity(pick(raw, ["duracion_min", "durationMinutes", "minutos"])).qty;
   const durSec = quantity(pick(raw, ["duration", "duracion_seg", "durationSeconds"]));
-  if (durMin !== null) durationSec = Math.round(durMin * 60);
-  else if (durSec.qty !== null) durationSec = durationToSeconds(durSec.qty, durSec.units);
+  if (durMin !== null && durMin > 0) durationSec = Math.round(durMin * 60);
+  else if (durSec.qty !== null && durSec.qty > 0) {
+    durationSec = durationToSeconds(durSec.qty, durSec.units);
+  }
 
+  // Si el Atajo no mandó inicio/fin explícitos, los inferimos desde fc_fechas o desde ahora - duración
+  if (!start && validHrDates.length >= 2) {
+    start = validHrDates[0];
+    if (!end) end = validHrDates[validHrDates.length - 1];
+  } else if (!start && end && durationSec !== null) {
+    start = new Date(end.getTime() - durationSec * 1000);
+  } else if (!start && durationSec !== null) {
+    end = end ?? now;
+    start = new Date(end.getTime() - durationSec * 1000);
+  }
+
+  if (!start) return null;
   if (!end && durationSec !== null) end = new Date(start.getTime() + durationSec * 1000);
   if (!end) return null;
   if (durationSec === null) durationSec = Math.round((end.getTime() - start.getTime()) / 1000);
+  if (durationSec <= 0) durationSec = Math.max(0, Math.round((end.getTime() - start.getTime()) / 1000));
 
   const rawType = (pick(raw, ["name", "tipo", "type", "workoutActivityType", "activityType"]) ??
     null) as string | null;
@@ -659,7 +728,7 @@ export function normalizeLooseWorkout(
   fcMax ??= quantity(pick(raw, ["maxHeartRate", "fc_max", "maximumHeartRate"])).qty;
   fcMin ??= quantity(pick(raw, ["minHeartRate", "fc_min", "minimumHeartRate"])).qty;
 
-  // Serie de FC
+  // Serie de FC (Health Auto Export o listas crudas de Atajos)
   let samples: HrSample[] = [];
   const series = pick(raw, ["heartRateData", "fc_muestras", "heartRateSamples"]);
   if (Array.isArray(series)) {
@@ -674,6 +743,29 @@ export function normalizeLooseWorkout(
       }
       const d = parseAppleDate(it.date ?? it.fecha ?? it.startDate);
       if (d) samples.push({ t: (d.getTime() - start.getTime()) / 1000, bpm });
+    }
+  } else if (hrValues.length > 0) {
+    const pairedValid =
+      hrDates.length === rawHrVals.length && validHrDates.length >= Math.ceil(hrValues.length / 2);
+    if (pairedValid) {
+      for (let i = 0; i < rawHrVals.length; i++) {
+        const bpm =
+          typeof rawHrVals[i] === "string"
+            ? parseNumericString(rawHrVals[i] as string).qty
+            : quantity(rawHrVals[i]).qty;
+        const d = hrDates[i];
+        if (bpm !== null && bpm > 25 && bpm < 250 && d) {
+          samples.push({ t: (d.getTime() - start.getTime()) / 1000, bpm });
+        }
+      }
+    } else {
+      // Si el Atajo no mandó fechas ISO, distribuimos las lecturas a lo largo de la sesión
+      const n = hrValues.length;
+      const span = Math.max(1, durationSec);
+      for (let i = 0; i < n; i++) {
+        const t = n === 1 ? span / 2 : (i / (n - 1)) * span;
+        samples.push({ t, bpm: hrValues[i] });
+      }
     }
   }
   samples = downsampleHr(samples.filter((s) => s.t >= -60 && s.t <= durationSec! + 60));
@@ -709,7 +801,8 @@ export function normalizeLooseWorkout(
  */
 export function normalizeIngestPayload(
   payload: unknown,
-  timeZone: string
+  timeZone: string,
+  now: Date = new Date()
 ): { workouts: NormalizedWorkout[]; skipped: number; origen: HealthOrigin } {
   if (!payload || typeof payload !== "object") return { workouts: [], skipped: 0, origen: "atajo" };
   const p = payload as Loose;
@@ -722,7 +815,18 @@ export function normalizeIngestPayload(
     origen = p.data ? "auto_export" : "atajo";
   } else if (Array.isArray(payload)) {
     list = payload as unknown[];
-  } else if (pick(data, ["start", "inicio", "startDate"])) {
+  } else if (
+    pick(data, [
+      "start",
+      "inicio",
+      "startDate",
+      "duracion_min",
+      "minutos",
+      "fc_valores",
+      "fc_fechas",
+      "kcal",
+    ])
+  ) {
     list = [data];
   }
   if (typeof p.origen === "string" && ["xml", "auto_export", "atajo"].includes(p.origen)) {
@@ -732,7 +836,10 @@ export function normalizeIngestPayload(
   const workouts: NormalizedWorkout[] = [];
   let skipped = 0;
   for (const item of list) {
-    const w = item && typeof item === "object" ? normalizeLooseWorkout(item as Loose, origen, timeZone) : null;
+    const w =
+      item && typeof item === "object"
+        ? normalizeLooseWorkout(item as Loose, origen, timeZone, now)
+        : null;
     if (w) workouts.push(w);
     else skipped++;
   }
