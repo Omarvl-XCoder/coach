@@ -99,6 +99,52 @@ export default function RutinaPage() {
     setEditing(null);
     setDraft(null);
   }
+  async function handleSwapLunesMartes() {
+    if (!plan) return;
+    const lunesIdx = plan.json_plan.dias.findIndex((d) => d.dia === "Lunes");
+    const martesIdx = plan.json_plan.dias.findIndex((d) => d.dia === "Martes");
+    if (lunesIdx < 0 || martesIdx < 0) return;
+
+    const lunes = plan.json_plan.dias[lunesIdx];
+    const martes = plan.json_plan.dias[martesIdx];
+
+
+    
+
+    const updated: WorkoutPlanJson = {
+      ...plan.json_plan,
+      dias: plan.json_plan.dias.map((d, idx) => {
+        if (idx === lunesIdx) {
+          return {
+            ...d,
+            enfoque: martes.enfoque,
+            calentamiento: martes.calentamiento,
+            ejercicios: martes.ejercicios,
+          };
+        }
+        if (idx === martesIdx) {
+          return {
+            ...d,
+            enfoque: lunes.enfoque,
+            calentamiento: lunes.calentamiento,
+            ejercicios: lunes.ejercicios,
+          };
+        }
+        return d;
+      }),
+    };
+
+    await saveUpdatedPlan(updated, "Intercambio de días: Lunes ↔ Martes");
+}
+
+  <button
+  type="button"
+  disabled={busyMode !== null || !plan}
+  onClick={handleSwapLunesMartes}
+  className="h-10 px-4 rounded-xl border border-neutral-700 text-neutral-200 text-xs font-medium hover:bg-neutral-800 disabled:opacity-50"
+>
+  {busyMode === "edit" ? "Guardando..." : "Intercambiar Lunes ↔ Martes"}
+</button>
 
   async function handleSaveExercise() {
     if (!plan || !editing || !draft) return;

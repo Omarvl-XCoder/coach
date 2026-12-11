@@ -102,8 +102,8 @@ export const BASELINE_EXCEL_WORKOUT: WorkoutPlanJson = {
         { grupo_muscular: "Abdomen", ejercicio: "Crunch polea parado/arrodillado", series: 2, repeticiones: "12-16", descanso_seg: 75, rir_objetivo: "1", alternativa_equipo_ocupado: "Ruedita abdominal", referencia_inicial: "8 placas (13, 13)" },
         { grupo_muscular: "Abdomen", ejercicio: "Levantamiento de piernas en máquina", series: 1, repeticiones: "14-18", descanso_seg: 60, rir_objetivo: "1", alternativa_equipo_ocupado: "Elevación de piernas colgado", referencia_inicial: "Peso corporal (17)" },
       ],
+      
     },
   ],
 };
-
 

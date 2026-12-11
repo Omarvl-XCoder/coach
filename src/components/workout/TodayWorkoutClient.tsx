@@ -62,12 +62,17 @@ export function TodayWorkoutClient({
   pausaAumentosCarga,
 }: Props) {
   const storageKey = `coach_session_start_${todayIso}`;
+  const dayStorageKey = `coach_selected_day_${todayIso}`;
 
   const defaultIndex = Math.max(
     0,
     plan.dias.findIndex((d) => d.dia === initialDayName)
   );
   const [selectedDayIdx, setSelectedDayIdx] = useState(defaultIndex);
+  function handleSelectDay(idx: number) {
+    setSelectedDayIdx(idx);
+    window.localStorage.setItem(dayStorageKey, String(idx));
+  }
   const [todayLogs, setTodayLogs] = useState<WorkoutLogRow[]>(todayLogsInitial);
   const [finishedSession, setFinishedSession] =
     useState<WorkoutSessionRow | null>(todaySessionInitial);
@@ -91,6 +96,16 @@ export function TodayWorkoutClient({
       }
     >
   >({});
+
+  useEffect(() => {
+    const savedDay = window.localStorage.getItem(dayStorageKey);
+    if (savedDay === null) return;
+    const idx = Number(savedDay);
+    if (!Number.isNaN(idx) && idx >= 0 && idx < plan.dias.length) {
+      const timer = window.setTimeout(() => setSelectedDayIdx(idx), 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [dayStorageKey, plan.dias.length]);
 
   // Retoma automáticamente el temporizador si el usuario recarga o bloquea el celular
   
@@ -263,7 +278,7 @@ export function TodayWorkoutClient({
             <button
               key={d.dia}
               type="button"
-              onClick={() => setSelectedDayIdx(idx)}
+              onClick={() => handleSelectDay(idx)}
               className={`px-4 h-11 rounded-xl text-sm whitespace-nowrap border transition ${
                 idx === selectedDayIdx
                   ? "bg-white text-black border-white font-medium"
