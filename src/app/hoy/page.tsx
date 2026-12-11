@@ -11,6 +11,10 @@ import type { WorkoutPlanJson } from "@/lib/schemas/workout";
 import { SectionCard } from "@/components/ui/Surface";
 import { AnimatedContent } from "@/components/motion/AnimatedContent";
 import { CountUp } from "@/components/motion/CountUp";
+import { ChevronRight, Flame, HeartPulse, Timer } from "lucide-react";
+import { formatDuration, workoutKindLabel } from "@/lib/domain/health";
+import { formatDateEs } from "@/lib/health/types";
+import { HEALTH_TABLE } from "@/lib/health/store";
 
 const WEEKDAY_MAP: Record<string, string> = {
   monday: "Lunes",
@@ -50,6 +54,7 @@ export default async function HoyPage() {
     { data: plan },
     { data: logs },
     { data: todaySession },
+    { data: latestHealthWorkout },
   ] = await Promise.all([
     supabase.from("profile").select("*").eq("user_id", user.id).maybeSingle(),
     supabase
@@ -80,6 +85,13 @@ export default async function HoyPage() {
       .eq("user_id", user.id)
       .eq("fecha", todayIso)
       .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from(HEALTH_TABLE)
+      .select("id, tipo, fecha, duracion_seg, kcal_activas, fc_promedio")
+      .eq("user_id", user.id)
+      .order("inicio", { ascending: false })
       .limit(1)
       .maybeSingle(),
   ]);
@@ -167,6 +179,59 @@ export default async function HoyPage() {
                 </SectionCard>
               </AnimatedContent>
             )}
+
+            <AnimatedContent delay={0.04}>
+              <Link
+                href={
+                  latestHealthWorkout
+                    ? `/actividad/${latestHealthWorkout.id}`
+                    : "/actividad"
+                }
+                className="tactile block rounded-3xl bg-[var(--surface-1)] hover:bg-[var(--surface-2)] px-4 py-3.5"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
+                      <HeartPulse className="w-3.5 h-3.5 text-[var(--accent-danger)]" />
+                      Apple Fitness · AirPods Pro 3
+                    </div>
+                    {latestHealthWorkout ? (
+                      <>
+                        <p className="text-sm font-semibold text-white truncate">
+                          {workoutKindLabel(latestHealthWorkout.tipo)} ·{" "}
+                          <span className="text-[var(--ink-secondary)] font-normal">
+                            {formatDateEs(latestHealthWorkout.fecha)}
+                          </span>
+                        </p>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--ink-secondary)] metric-num">
+                          <span className="inline-flex items-center gap-1">
+                            <Timer className="w-3 h-3" />
+                            {formatDuration(latestHealthWorkout.duracion_seg)}
+                          </span>
+                          {latestHealthWorkout.kcal_activas !== null && (
+                            <span className="inline-flex items-center gap-1 text-[var(--accent-warning)]">
+                              <Flame className="w-3 h-3" />
+                              {Math.round(Number(latestHealthWorkout.kcal_activas))} kcal
+                            </span>
+                          )}
+                          {latestHealthWorkout.fc_promedio !== null && (
+                            <span className="inline-flex items-center gap-1 text-[var(--accent-danger)]">
+                              <HeartPulse className="w-3 h-3" />
+                              {Math.round(Number(latestHealthWorkout.fc_promedio))} lpm
+                            </span>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <p className="text-xs text-[var(--ink-secondary)]">
+                        Sincroniza tus entrenamientos de Apple Salud para ver tu pulso y progreso.
+                      </p>
+                    )}
+                  </div>
+                  <ChevronRight className="w-4 h-4 shrink-0 text-[var(--ink-tertiary)]" />
+                </div>
+              </Link>
+            </AnimatedContent>
 
             {!plan ? (
               <AnimatedContent delay={0.06}>

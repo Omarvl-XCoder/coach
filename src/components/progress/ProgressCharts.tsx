@@ -5,11 +5,14 @@ import {
   ResponsiveContainer,
   LineChart,
   Line,
+  BarChart,
+  Bar,
   XAxis,
   YAxis,
   Tooltip,
   CartesianGrid,
 } from "recharts";
+import type { WeekBucket } from "@/lib/domain/health";
 
 export interface WeightPoint {
   fecha: string;
@@ -34,13 +37,19 @@ interface Props {
   weights: WeightPoint[];
   measurements: MeasurementPoint[];
   exerciseLoads: ExerciseLoadPoint[];
+  healthWeeks?: WeekBucket[];
 }
 
 export function ProgressCharts({
   weights,
   measurements,
   exerciseLoads,
+  healthWeeks = [],
 }: Props) {
+  const hasHealthData = useMemo(
+    () => healthWeeks.some((w) => w.sesiones > 0),
+    [healthWeeks]
+  );
   const exercises = useMemo(
     () => Array.from(new Set(exerciseLoads.map((e) => e.ejercicio))),
     [exerciseLoads]
@@ -63,6 +72,33 @@ export function ProgressCharts({
 
   return (
     <div className="space-y-4">
+      {hasHealthData && (
+        <section className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-white">
+              Apple Fitness semanal (min activos)
+            </h2>
+            <span className="text-[11px] text-neutral-400">Últimas 8 semanas</span>
+          </div>
+          <div className="w-full">
+            <ResponsiveContainer width="100%" height={200}>
+              <BarChart data={healthWeeks}>
+                <CartesianGrid stroke="#262626" strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="etiqueta" stroke="#a3a3a3" fontSize={11} />
+                <YAxis stroke="#a3a3a3" fontSize={11} width={36} />
+                <Tooltip contentStyle={tooltipStyle} />
+                <Bar
+                  dataKey="minutos"
+                  name="Minutos activos"
+                  fill="#30d158"
+                  radius={[6, 6, 0, 0]}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+      )}
+
       <section className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 space-y-3">
         <h2 className="text-sm font-semibold text-white">Peso diario (kg)</h2>
         {weights.length === 0 ? (

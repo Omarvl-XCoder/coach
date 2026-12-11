@@ -8,6 +8,7 @@ import {
   Utensils,
   TrendingUp,
   ClipboardCheck,
+  HeartPulse,
   LogOut,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -42,15 +43,36 @@ export function BottomNav() {
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="tactile inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:text-white px-3 py-1.5 rounded-full bg-[var(--surface-2)]"
-            aria-label="Cerrar sesión"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Salir
-          </button>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/actividad"
+              aria-current={pathname.startsWith("/actividad") ? "page" : undefined}
+              className={`tactile inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full ${
+                pathname.startsWith("/actividad")
+                  ? "bg-white text-black font-semibold"
+                  : "bg-[var(--surface-2)] text-[var(--ink-secondary)] hover:text-white"
+              }`}
+            >
+              <HeartPulse
+                className={`w-3.5 h-3.5 ${
+                  pathname.startsWith("/actividad")
+                    ? "text-black"
+                    : "text-[var(--accent-danger)]"
+                }`}
+              />
+              Actividad
+            </Link>
+
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="tactile inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:text-white px-3 py-1.5 rounded-full bg-[var(--surface-2)]"
+              aria-label="Cerrar sesión"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Salir
+            </button>
+          </div>
         </div>
       </header>
 

@@ -32,8 +32,10 @@ export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isLoginRoute = pathname.startsWith("/login");
   const isCronRoute = pathname.startsWith("/api/cron/");
+  // Webhook de Apple Salud: se autentica con HEALTH_INGEST_TOKEN dentro de la ruta
+  const isHealthIngestRoute = pathname.startsWith("/api/health/ingest");
 
-  if (isCronRoute) {
+  if (isCronRoute || isHealthIngestRoute) {
     return response;
   }
 
@@ -59,6 +61,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/health/ingest|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

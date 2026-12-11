@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ChevronRight, HeartPulse } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { BottomNav } from "@/components/nav/BottomNav";
 import {
@@ -7,6 +9,8 @@ import {
   type MeasurementPoint,
   type ExerciseLoadPoint,
 } from "@/components/progress/ProgressCharts";
+import { comparePeriods, weeklySummary, type WorkoutLike } from "@/lib/domain/health";
+import { HEALTH_TABLE, userTimeZone } from "@/lib/health/store";
 
 export default async function ProgresoPage() {
   const supabase = await createClient();
@@ -18,12 +22,17 @@ export default async function ProgresoPage() {
     redirect("/login");
   }
 
+  const todayIso = new Intl.DateTimeFormat("en-CA", {
+    timeZone: userTimeZone(),
+  }).format(new Date());
+
   const [
     { data: dailyWeights },
     { data: checkins },
     { data: measurements },
     { data: logs },
     { data: adjustments },
+    { data: healthRows },
   ] = await Promise.all([
     supabase
       .from("daily_weights")
@@ -56,7 +65,26 @@ export default async function ProgresoPage() {
       .order("fecha", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(30),
+    supabase
+      .from(HEALTH_TABLE)
+      .select("id, tipo, fecha, duracion_seg, kcal_activas, distancia_km, fc_promedio, fc_max")
+      .eq("user_id", user.id)
+      .order("fecha", { ascending: false })
+      .limit(120),
   ]);
+
+  const healthWorkouts: WorkoutLike[] = (healthRows ?? []).map((r) => ({
+    id: r.id,
+    tipo: r.tipo,
+    fecha: r.fecha,
+    duracion_seg: Number(r.duracion_seg),
+    kcal_activas: r.kcal_activas !== null ? Number(r.kcal_activas) : null,
+    distancia_km: r.distancia_km !== null ? Number(r.distancia_km) : null,
+    fc_promedio: r.fc_promedio !== null ? Number(r.fc_promedio) : null,
+    fc_max: r.fc_max !== null ? Number(r.fc_max) : null,
+  }));
+  const healthWeeks = weeklySummary(healthWorkouts, todayIso, 8);
+  const healthCmp = comparePeriods(healthWorkouts, todayIso, 7);
 
   // Usa pesos diarios si existen; si no, cae al peso promedio semanal
   const weightSeries: WeightPoint[] =
@@ -113,10 +141,37 @@ export default async function ProgresoPage() {
           <h1 className="text-2xl font-semibold text-white">Progreso</h1>
         </div>
 
+        <Link
+          href="/actividad"
+          className="tactile flex items-center justify-between gap-3 rounded-2xl border border-neutral-800 bg-neutral-900/60 hover:bg-neutral-900 p-4"
+        >
+          <div className="space-y-1">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+              <HeartPulse className="w-4 h-4 text-[var(--accent-danger)]" />
+              Apple Fitness y Salud (últimos 7 días)
+            </div>
+            {healthWorkouts.length > 0 ? (
+              <p className="text-xs text-neutral-400 metric-num">
+                {healthCmp.actual.sesiones} sesiones · {healthCmp.actual.minutos} min ·{" "}
+                {healthCmp.actual.kcal.toLocaleString("es-MX")} kcal
+                {healthCmp.actual.fc_promedio !== null
+                  ? ` · FC ${healthCmp.actual.fc_promedio} lpm`
+                  : ""}
+              </p>
+            ) : (
+              <p className="text-xs text-neutral-400">
+                Sincroniza tus entrenamientos de AirPods Pro 3 para ver zonas de pulso y evolución.
+              </p>
+            )}
+          </div>
+          <ChevronRight className="w-4 h-4 shrink-0 text-neutral-500" />
+        </Link>
+
         <ProgressCharts
           weights={weightSeries}
           measurements={measurementSeries}
           exerciseLoads={exerciseLoads}
+          healthWeeks={healthWeeks}
         />
 
         <section className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 space-y-3">
