@@ -38,9 +38,8 @@ export default async function ActividadPage() {
 
   const missingTable =
     error &&
-    (error.code === "42P01" ||
-      error.code === "PGRST205" ||
-      error.message.includes("health_workouts"));
+    (error.code === "42P01" || error.code === "PGRST205");
+  const otherDbError = error && !missingTable ? error : null;
 
   const workouts: HealthWorkoutRow[] = (data ?? []).map((row) => ({
     ...row,
@@ -57,19 +56,33 @@ export default async function ActividadPage() {
     <div className="min-h-screen bg-[var(--canvas)] text-[var(--ink)] pb-28">
       <BottomNav />
       <main className="max-w-lg mx-auto px-4 pt-4 space-y-5">
-        {missingTable ? (
+        {missingTable || otherDbError ? (
           <AnimatedContent>
             <SectionCard className="space-y-3">
               <h1 className="display-title text-xl text-white">
-                Falta crear la tabla en Supabase
+                {missingTable
+                  ? "Falta crear o recargar la tabla en Supabase"
+                  : "Error al consultar health_workouts"}
               </h1>
               <p className="text-xs text-[var(--ink-secondary)]">
-                Ejecuta el script{" "}
-                <code className="text-white">
-                  supabase/migrations/20261211_health_workouts.sql
-                </code>{" "}
-                en el SQL Editor de tu proyecto Supabase y recarga esta pantalla.
+                {missingTable ? (
+                  <>
+                    Ejecuta el script{" "}
+                    <code className="text-white">
+                      supabase/migrations/20261211_health_workouts.sql
+                    </code>{" "}
+                    (o <code className="text-white">notify pgrst, &apos;reload schema&apos;;</code> si
+                    ya la creaste) en Supabase → SQL Editor y recarga esta pantalla.
+                  </>
+                ) : (
+                  <>Revisa permisos RLS / GRANT en Supabase.</>
+                )}
               </p>
+              {error && (
+                <p className="rounded-xl bg-[var(--surface-2)] px-3 py-2 font-mono text-[11px] text-[var(--accent-warning)]">
+                  [{error.code || "ERR"}] {error.message}
+                </p>
+              )}
             </SectionCard>
           </AnimatedContent>
         ) : (

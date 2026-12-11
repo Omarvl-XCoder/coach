@@ -59,3 +59,6 @@ create policy "health_workouts_update_own" on public.health_workouts
 drop policy if exists "health_workouts_delete_own" on public.health_workouts;
 create policy "health_workouts_delete_own" on public.health_workouts
   for delete using (auth.uid() = user_id);
+
+grant select, insert, update, delete on public.health_workouts to authenticated, service_role;
+notify pgrst, 'reload schema';
