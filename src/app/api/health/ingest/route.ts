@@ -72,10 +72,13 @@ export async function POST(request: Request) {
   const invalid = workouts.length - valid.length;
 
   if (valid.length === 0) {
-    const keys =
+    const obj =
       payload && typeof payload === "object" && !Array.isArray(payload)
-        ? Object.keys(payload as Record<string, unknown>)
-        : [];
+        ? (payload as Record<string, unknown>)
+        : {};
+    const preview = (v: unknown) =>
+      typeof v === "string" ? v.slice(0, 80) : v ?? null;
+    const first = workouts[0];
     return NextResponse.json({
       ok: true,
       nuevos: 0,
@@ -84,8 +87,17 @@ export async function POST(request: Request) {
       omitidos: skipped + invalid,
       mensaje: "No se encontraron entrenamientos válidos en el envío.",
       diagnostico: {
-        claves_recibidas: keys,
+        claves_recibidas: Object.keys(obj),
         errores: validationErrors,
+        calculado: first
+          ? {
+              kcal_activas: first.kcal_activas,
+              duracion_seg: first.duracion_seg,
+              fc_promedio: first.fc_promedio,
+              fc_puntos: first.fc_muestras?.length ?? 0,
+            }
+          : null,
+        kcal_recibido: preview(obj.kcal),
       },
     });
   }
