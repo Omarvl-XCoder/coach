@@ -57,10 +57,25 @@ export async function POST(request: Request) {
 
   const { workouts, skipped } = normalizeIngestPayload(payload, userTimeZone());
 
-  const valid = workouts.filter((w) => NormalizedWorkoutSchema.safeParse(w).success);
+  const valid = [];
+  const validationErrors: string[] = [];
+  for (const w of workouts) {
+    const res = NormalizedWorkoutSchema.safeParse(w);
+    if (res.success) {
+      valid.push(res.data);
+    } else if (validationErrors.length < 3) {
+      validationErrors.push(
+        res.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join(", ")
+      );
+    }
+  }
   const invalid = workouts.length - valid.length;
 
   if (valid.length === 0) {
+    const keys =
+      payload && typeof payload === "object" && !Array.isArray(payload)
+        ? Object.keys(payload as Record<string, unknown>)
+        : [];
     return NextResponse.json({
       ok: true,
       nuevos: 0,
@@ -68,6 +83,10 @@ export async function POST(request: Request) {
       total: 0,
       omitidos: skipped + invalid,
       mensaje: "No se encontraron entrenamientos válidos en el envío.",
+      diagnostico: {
+        claves_recibidas: keys,
+        errores: validationErrors,
+      },
     });
   }
 

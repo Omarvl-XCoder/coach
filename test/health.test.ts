@@ -39,6 +39,13 @@ describe("Fechas de Apple", () => {
     expect(d?.toISOString()).toBe("2026-12-09T01:00:00.000Z");
   });
 
+  it("acepta formatos regionales de iOS Shortcuts (inglés con 'at' y español)", () => {
+    const en = parseAppleDate("Dec 11, 2026 at 2:15\u202fPM", TZ);
+    expect(en?.toISOString()).toBe("2026-12-11T20:15:00.000Z");
+    const es = parseAppleDate("11 dic 2026, 2:15 p. m.", TZ);
+    expect(es?.toISOString()).toBe("2026-12-11T20:15:00.000Z");
+  });
+
   it("acepta ISO 8601 y epoch", () => {
     expect(parseAppleDate("2026-12-08T19:00:00-06:00")?.toISOString()).toBe(
       "2026-12-09T01:00:00.000Z"
@@ -260,6 +267,47 @@ describe("Health Auto Export / Atajos", () => {
       { t: 1200, bpm: 140 },
       { t: 2400, bpm: 160 },
     ]);
+  });
+
+  it("recorta automáticamente al último bloque de entrenamiento si el Atajo mandó 7 días de FC", () => {
+    const { workouts } = normalizeIngestPayload(
+      {
+        tipo: "Fuerza",
+        kcal: "350",
+        fc_valores: "120\n130\n115\n142\n158",
+        fc_fechas: [
+          "Dec 5, 2026 at 6:00 PM",
+          "Dec 5, 2026 at 6:30 PM",
+          "Dec 11, 2026 at 1:00 PM",
+          "Dec 11, 2026 at 1:25 PM",
+          "Dec 11, 2026 at 1:50 PM",
+        ].join("\n"),
+      },
+      TZ
+    );
+    expect(workouts).toHaveLength(1);
+    const w = workouts[0];
+    expect(w.fecha).toBe("2026-12-11");
+    expect(w.duracion_seg).toBe(3000); // 50 min (1:00 PM a 1:50 PM), no 6 días
+    expect(w.fc_muestras).toHaveLength(3);
+    expect(w.fc_max).toBe(158);
+  });
+
+  it("acepta un envío de Atajo con solo kcal y fc_valores aunque falten fc_fechas y duración", () => {
+    const now = new Date("2026-12-11T20:00:00Z");
+    const { workouts } = normalizeIngestPayload(
+      {
+        tipo: "Fuerza",
+        kcal: "290",
+        fc_valores: "110\n135\n150",
+      },
+      TZ,
+      now
+    );
+    expect(workouts).toHaveLength(1);
+    expect(workouts[0].kcal_activas).toBe(290);
+    expect(workouts[0].fc_promedio).toBe(131.7);
+    expect(workouts[0].duracion_seg).toBeGreaterThan(0);
   });
 
   it("el mismo entreno desde XML y Health Auto Export genera el mismo id", () => {

@@ -116,11 +116,40 @@ export function toLocalDateIso(date: Date, timeZone: string): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone }).format(date);
 }
 
+const ES_MONTHS: Record<string, string> = {
+  ene: "Jan",
+  enero: "Jan",
+  feb: "Feb",
+  febrero: "Feb",
+  mar: "Mar",
+  marzo: "Mar",
+  abr: "Apr",
+  abril: "Apr",
+  may: "May",
+  mayo: "May",
+  jun: "Jun",
+  junio: "Jun",
+  jul: "Jul",
+  julio: "Jul",
+  ago: "Aug",
+  agosto: "Aug",
+  sep: "Sep",
+  sept: "Sep",
+  septiembre: "Sep",
+  oct: "Oct",
+  octubre: "Oct",
+  nov: "Nov",
+  noviembre: "Nov",
+  dic: "Dec",
+  diciembre: "Dec",
+};
+
 /**
- * Convierte fechas de Apple ("2024-01-15 18:30:12 -0600"), ISO 8601
+ * Convierte fechas de Apple ("2024-01-15 18:30:12 -0600"), ISO 8601,
+ * formatos de iOS Shortcuts ("Dec 11, 2026 at 2:15 PM", "11 dic 2026, 2:15 p.m.")
  * o epoch (segundos / milisegundos) a Date.
  */
-export function parseAppleDate(value: unknown): Date | null {
+export function parseAppleDate(value: unknown, defaultTimeZone?: string): Date | null {
   if (value === null || value === undefined || value === "") return null;
 
   if (typeof value === "number") {
@@ -129,8 +158,10 @@ export function parseAppleDate(value: unknown): Date | null {
     return Number.isNaN(d.getTime()) ? null : d;
   }
 
-  const s = String(value).trim();
-  const apple = s.match(
+  const raw = String(value).replace(/[\u202f\u00a0]/g, " ").trim();
+  if (!raw) return null;
+
+  const apple = raw.match(
     /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*([+-])(\d{2}):?(\d{2})$/
   );
   if (apple) {
@@ -140,7 +171,53 @@ export function parseAppleDate(value: unknown): Date | null {
     return Number.isNaN(parsed.getTime()) ? null : parsed;
   }
 
-  const parsed = new Date(s);
+  // Normaliza conectores y meses en español de iOS Shortcuts ("at", "a las", "p. m.", "dic")
+  const normalized = raw
+    .replace(/\s+(?:at|a\s+las?)\s+/i, " ")
+    .replace(/\ba\.?\s*m\.?/gi, "AM")
+    .replace(/\bp\.?\s*m\.?/gi, "PM")
+    .replace(/\bde\s+/gi, "")
+    .replace(/\b([a-záéíóú]+)\.?\b/gi, (word) => {
+      const k = word
+        .toLowerCase()
+        .replace(/\.$/, "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+      return ES_MONTHS[k] ?? word;
+    })
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const hasExplicitTz = /(?:Z|[+-]\d{2}:?\d{2}|GMT|UTC)$/i.test(normalized);
+  if (!hasExplicitTz && defaultTimeZone) {
+    // Interpreta la fecha sin zona horaria como hora local en `defaultTimeZone`
+    const asUtc = new Date(`${normalized} UTC`);
+    if (!Number.isNaN(asUtc.getTime())) {
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: defaultTimeZone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false,
+      }).formatToParts(asUtc);
+      const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? "0");
+      const zonedAsUtc = Date.UTC(
+        get("year"),
+        get("month") - 1,
+        get("day"),
+        get("hour") === 24 ? 0 : get("hour"),
+        get("minute"),
+        get("second")
+      );
+      const offsetMs = zonedAsUtc - asUtc.getTime();
+      return new Date(asUtc.getTime() - offsetMs);
+    }
+  }
+
+  const parsed = new Date(normalized);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
@@ -592,8 +669,13 @@ function parseNumericString(raw: string): { qty: number | null; units: string | 
   if (plain !== null) return { qty: plain, units: null };
   // Acepta valores con unidad pegada como "380 kcal", "4.2 km", "135 lpm"
   const m = trimmed.match(/^(-?\d+(?:[.,]\d+)?)\s*([a-zA-Z/%]+)?/);
-  if (!m) return { qty: null, units: null };
-  return { qty: toNumber(m[1]), units: m[2] ?? null };
+  if (m) return { qty: toNumber(m[1]), units: m[2] ?? null };
+  // Evita confundir fechas con números; acepta etiquetas tipo "Active Energy: 45 kcal"
+  if (!/\d{4}|\d{1,2}:\d{2}/.test(trimmed)) {
+    const embedded = trimmed.match(/(-?\d+(?:[.,]\d+)?)\s*([a-zA-Z/%]+)?/);
+    if (embedded) return { qty: toNumber(embedded[1]), units: embedded[2] ?? null };
+  }
+  return { qty: null, units: null };
 }
 
 function splitList(value: unknown): unknown[] {
@@ -665,8 +747,8 @@ export function normalizeLooseWorkout(
   timeZone: string,
   now: Date = new Date()
 ): NormalizedWorkout | null {
-  let start = parseAppleDate(pick(raw, ["start", "inicio", "startDate", "start_date"]));
-  let end = parseAppleDate(pick(raw, ["end", "fin", "endDate", "end_date"]));
+  let start = parseAppleDate(pick(raw, ["start", "inicio", "startDate", "start_date"]), timeZone);
+  let end = parseAppleDate(pick(raw, ["end", "fin", "endDate", "end_date"]), timeZone);
 
   // Listas crudas desde Atajos de iOS (Buscar muestras de Salud → Frecuencia cardiaca)
   const rawHrVals = splitList(pick(raw, ["fc_valores", "heartRateValues", "fc_lista"]));
@@ -674,10 +756,33 @@ export function normalizeLooseWorkout(
     .map((v) => (typeof v === "string" ? parseNumericString(v).qty : quantity(v).qty))
     .filter((n): n is number => n !== null && n > 25 && n < 250);
   const rawHrDates = splitList(pick(raw, ["fc_fechas", "heartRateDates", "fc_horas"]));
-  const hrDates = rawHrDates.map((d) => parseAppleDate(d));
-  const validHrDates = hrDates
+  const hrDates = rawHrDates.map((d) => parseAppleDate(d, timeZone));
+  let validHrDates = hrDates
     .filter((d): d is Date => d !== null)
     .sort((a, b) => a.getTime() - b.getTime());
+
+  // Si el Atajo mandó un rango amplio (ej. "last 7 days" o "last 24 hours"),
+  // recortamos al bloque del entrenamiento más reciente (hueco máximo de 45 min entre lecturas).
+  if (!start && validHrDates.length >= 2) {
+    const spanMs =
+      validHrDates[validHrDates.length - 1].getTime() - validHrDates[0].getTime();
+    if (spanMs > 6 * 3600 * 1000) {
+      let cutIdx = validHrDates.length - 1;
+      while (
+        cutIdx > 0 &&
+        validHrDates[cutIdx].getTime() - validHrDates[cutIdx - 1].getTime() <= 45 * 60 * 1000
+      ) {
+        cutIdx--;
+      }
+      const cluster = validHrDates.slice(cutIdx);
+      if (cluster.length >= 2) {
+        validHrDates = cluster;
+      } else {
+        const lastMs = validHrDates[validHrDates.length - 1].getTime();
+        validHrDates = validHrDates.filter((d) => lastMs - d.getTime() <= 2 * 3600 * 1000);
+      }
+    }
+  }
 
   let durationSec: number | null = null;
   const durMin = quantity(pick(raw, ["duracion_min", "durationMinutes", "minutos"])).qty;
@@ -687,14 +792,29 @@ export function normalizeLooseWorkout(
     durationSec = durationToSeconds(durSec.qty, durSec.units);
   }
 
+  const energy = quantity(
+    pick(raw, ["activeEnergyBurned", "activeEnergy", "kcal", "kcal_activas", "calorias", "calories"])
+  );
+
   // Si el Atajo no mandó inicio/fin explícitos, los inferimos desde fc_fechas o desde ahora - duración
   if (!start && validHrDates.length >= 2) {
     start = validHrDates[0];
     if (!end) end = validHrDates[validHrDates.length - 1];
+  } else if (!start && validHrDates.length === 1) {
+    end = end ?? validHrDates[0];
+    durationSec = durationSec ?? Math.max(60, hrValues.length * 60);
+    start = new Date(end.getTime() - durationSec * 1000);
   } else if (!start && end && durationSec !== null) {
     start = new Date(end.getTime() - durationSec * 1000);
   } else if (!start && durationSec !== null) {
     end = end ?? now;
+    start = new Date(end.getTime() - durationSec * 1000);
+  } else if (!start && (hrValues.length > 0 || (energy.qty !== null && energy.qty > 0))) {
+    end = end ?? now;
+    durationSec =
+      hrValues.length > 1
+        ? Math.min(7200, Math.max(300, hrValues.length * 30))
+        : 1800;
     start = new Date(end.getTime() - durationSec * 1000);
   }
 
@@ -703,13 +823,15 @@ export function normalizeLooseWorkout(
   if (!end) return null;
   if (durationSec === null) durationSec = Math.round((end.getTime() - start.getTime()) / 1000);
   if (durationSec <= 0) durationSec = Math.max(0, Math.round((end.getTime() - start.getTime()) / 1000));
+  if (durationSec > 86400) {
+    // Seguridad: nunca exceder 24h en un solo entrenamiento
+    durationSec = 86400;
+    start = new Date(end.getTime() - durationSec * 1000);
+  }
 
   const rawType = (pick(raw, ["name", "tipo", "type", "workoutActivityType", "activityType"]) ??
     null) as string | null;
 
-  const energy = quantity(
-    pick(raw, ["activeEnergyBurned", "activeEnergy", "kcal", "kcal_activas", "calorias", "calories"])
-  );
   const basal = quantity(pick(raw, ["basalEnergyBurned", "basalEnergy", "kcal_basales"]));
   const dist = quantity(pick(raw, ["distance", "distancia_km", "distancia"]));
   const steps = quantity(pick(raw, ["stepCount", "steps", "pasos"]));
