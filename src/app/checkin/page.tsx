@@ -397,12 +397,20 @@ export default function CheckinPage() {
                     </div>
                   )}
 
-                  <Link
-                    href="/progreso"
-                    className="flex items-center justify-center w-full h-11 rounded-xl bg-white text-black font-medium text-sm"
-                  >
-                    Ver gráficas en Progreso
-                  </Link>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <Link
+                      href="/actividad#evaluacion-semanal"
+                      className="flex items-center justify-center w-full h-11 rounded-xl bg-white text-black font-medium text-sm"
+                    >
+                      Evaluar semana con Gemini →
+                    </Link>
+                    <Link
+                      href="/progreso"
+                      className="flex items-center justify-center w-full h-11 rounded-xl bg-neutral-800 text-white font-medium text-sm"
+                    >
+                      Ver gráficas en Progreso
+                    </Link>
+                  </div>
                 </div>
               </section>
             )}
