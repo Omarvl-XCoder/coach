@@ -9,11 +9,13 @@ import {
   type WeightLogLike,
   type WorkoutSetLike,
 } from "@/lib/domain/weekly-coach";
-import { HEALTH_TABLE, userTimeZone } from "@/lib/health/store";
+import {
+  DAILY_METRICS_TABLE,
+  HEALTH_TABLE,
+  REVIEWS_TABLE,
+  userTimeZone,
+} from "@/lib/health/store";
 import type { WorkoutLike } from "@/lib/domain/health";
-
-export const REVIEWS_TABLE = "weekly_reviews";
-const DAILY_TABLE = "health_daily_metrics";
 
 function isoDaysAgo(todayIso: string, days: number): string {
   const d = new Date(`${todayIso}T12:00:00Z`);
@@ -92,7 +94,7 @@ export async function POST(request: Request) {
       .gte("fecha", sinceIso)
       .order("fecha", { ascending: false }),
     supabase
-      .from(DAILY_TABLE)
+      .from(DAILY_METRICS_TABLE)
       .select("*")
       .eq("user_id", user.id)
       .gte("fecha", sinceIso)

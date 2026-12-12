@@ -5,8 +5,12 @@ import { getOwnerUserId } from "@/lib/supabase/owner";
 import { normalizeIngestPayload, toLocalDateIso } from "@/lib/domain/health";
 import { NormalizedWorkoutSchema } from "@/lib/schemas/health";
 import { DailyMetricInputSchema } from "@/lib/schemas/coach-review";
-import { HEALTH_TABLE, upsertHealthWorkouts, userTimeZone } from "@/lib/health/store";
-import { upsertDailyMetricMerge } from "@/app/api/health/daily/route";
+import {
+  HEALTH_TABLE,
+  upsertDailyMetricMerge,
+  upsertHealthWorkouts,
+  userTimeZone,
+} from "@/lib/health/store";
 
 /**
  * Webhook para sincronización automática desde el iPhone:

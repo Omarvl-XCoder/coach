@@ -10,7 +10,7 @@ import {
   applyTrainingRecommendation,
 } from "@/lib/domain/weekly-coach";
 import type { WorkoutPlanJson } from "@/lib/schemas/workout";
-import { REVIEWS_TABLE } from "../route";
+import { REVIEWS_TABLE } from "@/lib/health/store";
 
 export async function POST(request: Request) {
   const { supabase, user } = await getApiSupabase(request);
