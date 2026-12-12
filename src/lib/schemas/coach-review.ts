@@ -31,6 +31,14 @@ export const DailyMetricInputSchema = z.object({
 
 export type DailyMetricInput = z.infer<typeof DailyMetricInputSchema>;
 
+export const DailyDashboardPatchSchema = DailyMetricInputSchema.extend({
+  peso_kg: nullableOptNumber(30, 250),
+  kcal_comidas: nullableOptNumber(0, 10000),
+  proteina_g: nullableOptNumber(0, 500),
+});
+
+export type DailyDashboardPatchInput = z.infer<typeof DailyDashboardPatchSchema>;
+
 export const CalorieRecommendationSchema = z.object({
   accion: z.enum(["subir", "bajar", "mantener"]),
   delta_kcal: z.number().int().min(-300).max(300),

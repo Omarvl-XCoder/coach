@@ -136,6 +136,88 @@ describe("Tracker diario (buildDailyTrackerRange)", () => {
     });
     expect(days[2].kcal_entreno).toBeNull();
   });
+
+  it("permite sobrescribir manualmente kcal, minutos, pulso e incluso anular a 0 sobre un workout de Apple Salud", () => {
+    const days = buildDailyTrackerRange({
+      startIso: "2026-12-10",
+      endIso: "2026-12-11",
+      workouts: [
+        {
+          tipo: "fuerza",
+          fecha: "2026-12-10",
+          duracion_seg: 3600,
+          kcal_activas: 550,
+          distancia_km: null,
+          fc_promedio: 145,
+          fc_max: 175,
+        },
+        {
+          tipo: "caminata",
+          fecha: "2026-12-11",
+          duracion_seg: 1800,
+          kcal_activas: 200,
+          distancia_km: null,
+          fc_promedio: 110,
+          fc_max: 125,
+        },
+      ],
+      dailyMetrics: [
+        {
+          fecha: "2026-12-10",
+          kcal_entreno: 340,
+          kcal_activas_dia: null,
+          minutos_entreno: 45,
+          pasos: null,
+          fc_entreno_promedio: 128,
+          fc_entreno_max: null,
+          sueno_horas: null,
+          sueno_score: null,
+          sueno_profundo_min: null,
+          sueno_rem_min: null,
+          hrv_ms: null,
+          fc_reposo: null,
+          vo2_max: null,
+          spo2_pct: null,
+          readiness_score: null,
+          fuente: "Manual",
+        },
+        {
+          fecha: "2026-12-11",
+          kcal_entreno: 0,
+          kcal_activas_dia: null,
+          minutos_entreno: 0,
+          pasos: null,
+          fc_entreno_promedio: null,
+          fc_entreno_max: null,
+          sueno_horas: null,
+          sueno_score: null,
+          sueno_profundo_min: null,
+          sueno_rem_min: null,
+          hrv_ms: null,
+          fc_reposo: null,
+          vo2_max: null,
+          spo2_pct: null,
+          readiness_score: null,
+          fuente: "Manual",
+        },
+      ],
+      foodLogs: [],
+      weights: [],
+      workoutLogs: [],
+    });
+
+    expect(days[0]).toMatchObject({
+      kcal_entreno: 340,
+      minutos_entreno: 45,
+      fc_promedio: 128,
+      sesiones_entreno: 1,
+    });
+    expect(days[1]).toMatchObject({
+      kcal_entreno: 0,
+      minutos_entreno: 0,
+      sesiones_entreno: 0,
+    });
+  });
 });
 
 describe("Progresión de fuerza por ejercicio", () => {

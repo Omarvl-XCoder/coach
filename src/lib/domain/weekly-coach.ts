@@ -274,20 +274,34 @@ export function buildDailyTrackerRange(params: {
     }
     const workoutFcAvg = hrSec > 0 ? round(hrW / hrSec, 0) : null;
 
-    // Si el usuario guardó calorías manuales ese día, prevalece su captura manual; si no, suma workouts.
+    const isManualOverride = m?.fuente === "Manual";
     const kcalEntreno =
-      m?.fuente === "Manual" && m.kcal_entreno !== null
+      isManualOverride && m.kcal_entreno !== null
         ? m.kcal_entreno
         : sumWorkoutKcal > 0
           ? round(sumWorkoutKcal, 0)
           : (m?.kcal_entreno ?? null);
 
     const minutosEntreno =
-      m?.fuente === "Manual" && m.minutos_entreno !== null
+      isManualOverride && m.minutos_entreno !== null
         ? m.minutos_entreno
         : sumWorkoutMin > 0
           ? sumWorkoutMin
           : (m?.minutos_entreno ?? null);
+
+    const fcPromedio =
+      isManualOverride && m.fc_entreno_promedio !== null
+        ? m.fc_entreno_promedio
+        : (workoutFcAvg ?? m?.fc_entreno_promedio ?? null);
+
+    const sesionesEntreno =
+      isManualOverride && kcalEntreno === 0 && minutosEntreno === 0
+        ? 0
+        : ws.length > 0
+          ? ws.length
+          : kcalEntreno || minutosEntreno
+            ? 1
+            : 0;
 
     days.push({
       fecha: cur,
@@ -296,8 +310,8 @@ export function buildDailyTrackerRange(params: {
       kcal_entreno: kcalEntreno,
       kcal_activas_dia: m?.kcal_activas_dia ?? null,
       minutos_entreno: minutosEntreno,
-      sesiones_entreno: ws.length > 0 ? ws.length : (kcalEntreno || minutosEntreno ? 1 : 0),
-      fc_promedio: workoutFcAvg ?? m?.fc_entreno_promedio ?? null,
+      sesiones_entreno: sesionesEntreno,
+      fc_promedio: fcPromedio,
       fc_max: maxHr ?? m?.fc_entreno_max ?? null,
       series_gym: gym?.sets ?? 0,
       ejercicios_gym: gym?.exercises.size ?? 0,
