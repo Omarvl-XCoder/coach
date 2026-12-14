@@ -1182,3 +1182,254 @@ export function paceMinPerKm(durationSec: number, km: number | null): string | n
   const s = Math.round(secPerKm % 60);
   return `${m}:${String(s === 60 ? 0 : s).padStart(2, "0")} /km`;
 }
+
+// ---------------------------------------------------------------------------
+// Métricas diarias (Amazfit Active 3 / Zepp → Apple Salud → Atajos iOS)
+// ---------------------------------------------------------------------------
+
+export interface NormalizedDailyMetrics {
+  fecha: string;
+  kcal_activas_dia?: number;
+  pasos?: number;
+  sueno_horas?: number;
+  sueno_score?: number;
+  sueno_profundo_min?: number;
+  sueno_rem_min?: number;
+  hrv_ms?: number;
+  fc_reposo?: number;
+  vo2_max?: number;
+  spo2_pct?: number;
+  readiness_score?: number;
+  fuente?: string;
+}
+
+function extractNumericItems(value: unknown): Array<{ num: number; unit: string | null }> {
+  if (value === undefined || value === null || value === "") return [];
+  const items = Array.isArray(value) ? value : splitList(value);
+  if (items.length === 0 && typeof value === "number" && Number.isFinite(value)) {
+    return [{ num: value, unit: null }];
+  }
+  const out: Array<{ num: number; unit: string | null }> = [];
+  for (const item of items) {
+    if (typeof item === "number" && Number.isFinite(item)) {
+      out.push({ num: item, unit: null });
+    } else if (typeof item === "string") {
+      const parsed = parseNumericString(item);
+      if (parsed.qty !== null) out.push({ num: parsed.qty, unit: parsed.units });
+    } else if (item && typeof item === "object") {
+      const q = quantity(item);
+      if (q.qty !== null) out.push({ num: q.qty, unit: q.units });
+    }
+  }
+  return out;
+}
+
+function avgNumericList(
+  value: unknown,
+  min: number,
+  max: number,
+  decimals = 1
+): number | undefined {
+  const items = extractNumericItems(value).filter((x) => x.num >= min && x.num <= max);
+  if (items.length === 0) return undefined;
+  const sum = items.reduce((a, b) => a + b.num, 0);
+  return round(sum / items.length, decimals);
+}
+
+function lastNumericList(value: unknown, min: number, max: number): number | undefined {
+  const items = extractNumericItems(value).filter((x) => x.num >= min && x.num <= max);
+  if (items.length === 0) return undefined;
+  return round(items[items.length - 1].num, 1);
+}
+
+function parseDurationTextMinutes(raw: unknown): number | null {
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    return raw > 600 ? raw / 60 : raw; // si >600 asumimos segundos
+  }
+  const s = String(raw ?? "").trim().toLowerCase();
+  if (!s) return null;
+  const hrMatch = s.match(/(\d+(?:[.,]\d+)?)\s*(?:hr|hrs|hora|horas|h)\b/);
+  const minMatch = s.match(/(\d+(?:[.,]\d+)?)\s*(?:min|mins|minuto|minutos|m)\b/);
+  if (hrMatch || minMatch) {
+    const hrs = hrMatch ? Number(hrMatch[1].replace(",", ".")) : 0;
+    const mins = minMatch ? Number(minMatch[1].replace(",", ".")) : 0;
+    return hrs * 60 + mins;
+  }
+  const plain = toNumber(s);
+  return plain !== null ? (plain > 600 ? plain / 60 : plain) : null;
+}
+
+function parseSleepFromRaw(
+  raw: Loose,
+  timeZone: string
+): { sueno_horas?: number; sueno_profundo_min?: number; sueno_rem_min?: number } {
+  const directHours = quantity(pick(raw, ["sueno_horas", "sleep_hours", "sleepHours"])).qty;
+  if (directHours !== null && directHours >= 0 && directHours <= 24) {
+    const deep = quantity(pick(raw, ["sueno_profundo_min", "deep_sleep_min", "sleepDeepMin"])).qty;
+    const rem = quantity(pick(raw, ["sueno_rem_min", "rem_sleep_min", "sleepRemMin"])).qty;
+    return {
+      sueno_horas: round(directHours, 2),
+      ...(deep !== null ? { sueno_profundo_min: Math.round(deep) } : {}),
+      ...(rem !== null ? { sueno_rem_min: Math.round(rem) } : {}),
+    };
+  }
+
+  const starts = splitList(pick(raw, ["sueno_inicios", "sleep_starts", "sleepStarts"]));
+  const ends = splitList(pick(raw, ["sueno_fines", "sleep_ends", "sleepEnds"]));
+  const stages = splitList(pick(raw, ["sueno_fases", "sleep_stages", "sleepStages"]));
+
+  if (starts.length > 0 && starts.length === ends.length) {
+    let totalAsleepMin = 0;
+    let deepMin = 0;
+    let remMin = 0;
+    let validSegments = 0;
+
+    for (let i = 0; i < starts.length; i++) {
+      const s = parseAppleDate(starts[i], timeZone);
+      const e = parseAppleDate(ends[i], timeZone);
+      if (!s || !e) continue;
+      const mins = (e.getTime() - s.getTime()) / 60000;
+      if (mins <= 0 || mins > 960) continue;
+
+      const stage = String(stages[i] ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+
+      if (/awake|despierto|in\s*bed|en\s*cama/.test(stage)) continue;
+
+      validSegments++;
+      totalAsleepMin += mins;
+      if (/deep|profundo/.test(stage)) deepMin += mins;
+      else if (/rem|mor/.test(stage)) remMin += mins;
+    }
+
+    if (validSegments > 0 && totalAsleepMin > 0) {
+      return {
+        sueno_horas: round(totalAsleepMin / 60, 2),
+        ...(deepMin > 0 ? { sueno_profundo_min: Math.round(deepMin) } : {}),
+        ...(remMin > 0 ? { sueno_rem_min: Math.round(remMin) } : {}),
+      };
+    }
+  }
+
+  const durations = splitList(
+    pick(raw, ["sueno_duraciones", "sleep_durations", "sleepDurations"])
+  );
+  if (durations.length > 0) {
+    let totalMin = 0;
+    let deepMin = 0;
+    let remMin = 0;
+
+    for (let i = 0; i < durations.length; i++) {
+      const mins = parseDurationTextMinutes(durations[i]);
+      if (mins === null || mins <= 0 || mins > 960) continue;
+      const stage = String(stages[i] ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+      if (/awake|despierto|in\s*bed|en\s*cama/.test(stage)) continue;
+      totalMin += mins;
+      if (/deep|profundo/.test(stage)) deepMin += mins;
+      else if (/rem|mor/.test(stage)) remMin += mins;
+    }
+
+    if (totalMin > 0) {
+      return {
+        sueno_horas: round(totalMin / 60, 2),
+        ...(deepMin > 0 ? { sueno_profundo_min: Math.round(deepMin) } : {}),
+        ...(remMin > 0 ? { sueno_rem_min: Math.round(remMin) } : {}),
+      };
+    }
+  }
+
+  return {};
+}
+
+/**
+ * Extrae y normaliza métricas diarias de salud (sueño, HRV, FC en reposo, VO2 max,
+ * SpO2, pasos, kcal activas del día) desde Atajos de iOS o JSON estructurado.
+ * Devuelve `null` si el payload no contiene métricas diarias.
+ */
+export function normalizeDailyMetricsPayload(
+  payload: unknown,
+  timeZone: string,
+  now: Date = new Date()
+): NormalizedDailyMetrics | null {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+  const p = payload as Loose;
+  const raw = (p.daily && typeof p.daily === "object" ? p.daily : p) as Loose;
+
+  const pasosRaw = quantity(pick(raw, ["pasos", "steps", "stepCount"]));
+  const kcalDiaRaw = quantity(
+    pick(raw, ["kcal_activas_dia", "active_energy_day", "activeEnergyDay"])
+  );
+  const kcalActivasDia = energyToKcal(kcalDiaRaw.qty, kcalDiaRaw.units);
+
+  const hrv = avgNumericList(pick(raw, ["hrv_ms", "hrv", "heartRateVariability"]), 1, 300);
+  const fcReposo = avgNumericList(
+    pick(raw, ["fc_reposo", "resting_hr", "restingHeartRate"]),
+    25,
+    160
+  );
+  const vo2 = lastNumericList(pick(raw, ["vo2_max", "vo2max", "vo2Max"]), 10, 95);
+
+  let spo2 = avgNumericList(
+    pick(raw, ["spo2_pct", "spo2", "oxygenSaturation", "bloodOxygen"]),
+    0.5,
+    100,
+    4
+  );
+  if (spo2 !== undefined) {
+    spo2 = spo2 <= 1 ? round(spo2 * 100, 1) : round(spo2, 1);
+  }
+
+  const sleep = parseSleepFromRaw(raw, timeZone);
+  const suenoScore = quantity(pick(raw, ["sueno_score", "sleep_score", "sleepScore"])).qty;
+  const readiness = quantity(pick(raw, ["readiness_score", "readiness", "readinessScore"])).qty;
+
+  const hasAny =
+    pasosRaw.qty !== null ||
+    kcalActivasDia !== null ||
+    hrv !== undefined ||
+    fcReposo !== undefined ||
+    vo2 !== undefined ||
+    spo2 !== undefined ||
+    sleep.sueno_horas !== undefined ||
+    suenoScore !== null ||
+    readiness !== null;
+
+  if (!hasAny) return null;
+
+  const fechaRaw = pick(raw, ["fecha", "date"]);
+  const fechaParsed = typeof fechaRaw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(fechaRaw.trim())
+    ? fechaRaw.trim()
+    : toLocalDateIso(
+        parseAppleDate(fechaRaw, timeZone) ?? now,
+        timeZone
+      );
+
+  const fuenteRaw = pick(raw, ["fuente", "source", "sourceName"]);
+
+  return {
+    fecha: fechaParsed,
+    ...(pasosRaw.qty !== null && pasosRaw.qty >= 0 && pasosRaw.qty <= 200000
+      ? { pasos: Math.round(pasosRaw.qty) }
+      : {}),
+    ...(kcalActivasDia !== null && kcalActivasDia >= 0 && kcalActivasDia <= 8000
+      ? { kcal_activas_dia: kcalActivasDia }
+      : {}),
+    ...sleep,
+    ...(suenoScore !== null && suenoScore >= 0 && suenoScore <= 100
+      ? { sueno_score: Math.round(suenoScore) }
+      : {}),
+    ...(hrv !== undefined ? { hrv_ms: hrv } : {}),
+    ...(fcReposo !== undefined ? { fc_reposo: fcReposo } : {}),
+    ...(vo2 !== undefined ? { vo2_max: vo2 } : {}),
+    ...(spo2 !== undefined && spo2 >= 50 && spo2 <= 100 ? { spo2_pct: spo2 } : {}),
+    ...(readiness !== null && readiness >= 0 && readiness <= 100
+      ? { readiness_score: Math.round(readiness) }
+      : {}),
+    fuente: typeof fuenteRaw === "string" && fuenteRaw.trim() ? fuenteRaw.trim() : "Apple Salud",
+  };
+}

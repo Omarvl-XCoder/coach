@@ -154,11 +154,27 @@ export function HealthSyncPanel({
   const shortcutExample = JSON.stringify(
     {
       tipo: "Fuerza",
-      fuente: "AirPods Pro 3",
-      kcal: "<Muestras de Energía activa (Valor)>",
-      duracion_min: "<Muestras de Minutos de ejercicio (Valor)>",
-      fc_valores: "<Muestras de Frecuencia cardiaca (Valor)>",
-      fc_fechas: "<Muestras de Frecuencia cardiaca (Fecha de inicio, ISO 8601)>",
+      fuente: "Amazfit Active 3",
+      kcal: "<Muestras de Active Energy (Value, kcal)>",
+      fc_valores: "<Muestras de Heart Rate (Value)>",
+      fc_fechas: "<Muestras de Heart Rate (Start Date, ISO 8601)>",
+    },
+    null,
+    2
+  );
+
+  const dailyShortcutExample = JSON.stringify(
+    {
+      fuente: "Amazfit Active 3",
+      pasos: "<Steps (Value)>",
+      kcal_activas_dia: "<Active Energy (Value, kcal)>",
+      fc_reposo: "<Resting Heart Rate (Value)>",
+      hrv_ms: "<Heart Rate Variability (Value)>",
+      vo2_max: "<VO2 Max (Value)>",
+      spo2_pct: "<Blood Oxygen (Value)>",
+      sueno_inicios: "<Sleep (Start Date, ISO 8601)>",
+      sueno_fines: "<Sleep (End Date, ISO 8601)>",
+      sueno_fases: "<Sleep (Value)>",
     },
     null,
     2
@@ -177,7 +193,7 @@ export function HealthSyncPanel({
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] px-3 py-1 text-[11px] text-[var(--ink-secondary)]">
           <Headphones className="w-3.5 h-3.5 text-[var(--accent-success)]" />
-          AirPods Pro 3
+          Amazfit Active 3 · AirPods
         </span>
       </div>
 
@@ -340,11 +356,12 @@ export function HealthSyncPanel({
       ) : (
         <div className="space-y-4 text-xs text-[var(--ink-secondary)]">
           <p>
-            Para que cada entrenamiento con tus{" "}
-            <strong className="text-white">AirPods Pro 3</strong> aparezca
-            automáticamente al terminar, conecta tu iPhone a este webhook con{" "}
-            <strong className="text-white">Health Auto Export</strong> o con un{" "}
-            <strong className="text-white">Atajo de iOS</strong>.
+            Para que tus entrenos y métricas diarias de tu{" "}
+            <strong className="text-white">Amazfit Active 3</strong> (vía Zepp → Apple Salud) o{" "}
+            <strong className="text-white">AirPods Pro 3</strong> aparezcan automáticamente,
+            conecta tu iPhone a este webhook con un{" "}
+            <strong className="text-white">Atajo de iOS</strong> (gratis) o con{" "}
+            <strong className="text-white">Health Auto Export</strong>.
           </p>
 
           {!hasIngestToken && (
@@ -397,21 +414,45 @@ export function HealthSyncPanel({
                 <strong className="text-white">Ejecutar inmediatamente</strong>.
               </li>
               <li>
-                Agrega 3 acciones <strong className="text-white">Buscar muestras de Salud</strong>{" "}
-                (en los últimos <strong className="text-white">90 minutos</strong>):{" "}
-                <strong className="text-white">Frecuencia cardiaca</strong>,{" "}
-                <strong className="text-white">Energía activa</strong> y{" "}
-                <strong className="text-white">Minutos de ejercicio</strong>.
+                Agrega 2 acciones <strong className="text-white">Buscar muestras de Salud</strong>{" "}
+                (separadas por <strong className="text-white">Nothing</strong>, en los últimos{" "}
+                <strong className="text-white">90 minutos</strong>):{" "}
+                <strong className="text-white">Heart Rate</strong> y{" "}
+                <strong className="text-white">Active Energy (kcal)</strong>.
               </li>
               <li>
                 Agrega <strong className="text-white">Obtener contenido de URL</strong> con método{" "}
                 <strong className="text-white">POST</strong>, header{" "}
                 <code className="font-mono text-white">x-coach-token</code> y cuerpo JSON con estos
-                campos (Coach suma las muestras y calcula tu curva de pulso automáticamente):
+                campos (Coach suma calorías, calcula duración y curva de pulso):
               </li>
             </ol>
             <pre className="overflow-x-auto rounded-xl bg-black/70 p-2.5 font-mono text-[10px] text-[var(--ink-secondary)]">
               {shortcutExample}
+            </pre>
+          </div>
+
+          <div className="rounded-2xl bg-[var(--surface-2)] p-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 text-white font-semibold">
+                <Smartphone className="w-4 h-4 text-[var(--accent-info)]" />
+                Atajo diario Amazfit Active 3 (sueño, HRV, VO2, pasos)
+              </span>
+              <button
+                type="button"
+                onClick={() => copyText("daily", dailyShortcutExample)}
+                className="tactile inline-flex items-center gap-1 rounded-full bg-[var(--surface-3)] px-2.5 py-1 text-[11px] font-medium text-white"
+              >
+                <Copy className="w-3 h-3" />
+                {copiedKey === "daily" ? "Copiado" : "Copiar campos"}
+              </button>
+            </div>
+            <p>
+              Crea una automatización diaria (ej. 9:00 AM y 10:00 PM) leyendo de{" "}
+              <strong className="text-white">Apple Salud</strong> (últimas 24h) con estos campos:
+            </p>
+            <pre className="overflow-x-auto rounded-xl bg-black/70 p-2.5 font-mono text-[10px] text-[var(--ink-secondary)]">
+              {dailyShortcutExample}
             </pre>
           </div>
 

@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getOwnerUserId } from "@/lib/supabase/owner";
-import { normalizeIngestPayload, toLocalDateIso } from "@/lib/domain/health";
+import {
+  normalizeDailyMetricsPayload,
+  normalizeIngestPayload,
+} from "@/lib/domain/health";
 import { NormalizedWorkoutSchema } from "@/lib/schemas/health";
 import { DailyMetricInputSchema } from "@/lib/schemas/coach-review";
 import {
@@ -37,39 +40,9 @@ function isAuthorized(request: Request): boolean {
 }
 
 function extractDailyPayload(payload: unknown, timeZone: string) {
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
-  const p = payload as Record<string, unknown>;
-  const raw =
-    p.daily && typeof p.daily === "object"
-      ? (p.daily as Record<string, unknown>)
-      : p;
-
-  const hasDailyKeys = [
-    "sueno_horas",
-    "sueno_score",
-    "sueno_profundo_min",
-    "sueno_rem_min",
-    "hrv_ms",
-    "fc_reposo",
-    "vo2_max",
-    "spo2_pct",
-    "readiness_score",
-    "kcal_activas_dia",
-    "pasos",
-  ].some((k) => raw[k] !== undefined && raw[k] !== null);
-
-  if (!hasDailyKeys) return null;
-
-  const fecha =
-    typeof raw.fecha === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.fecha)
-      ? raw.fecha
-      : toLocalDateIso(new Date(), timeZone);
-
-  const parsed = DailyMetricInputSchema.safeParse({
-    ...raw,
-    fecha,
-    fuente: typeof raw.fuente === "string" ? raw.fuente : "Apple Salud",
-  });
+  const normalized = normalizeDailyMetricsPayload(payload, timeZone);
+  if (!normalized) return null;
+  const parsed = DailyMetricInputSchema.safeParse(normalized);
   return parsed.success ? parsed.data : null;
 }
 
@@ -218,6 +191,7 @@ export async function POST(request: Request) {
       total: nuevos + actualizados,
       omitidos: skipped + invalid,
       daily_saved: dailySaved,
+      ...(dailyInput ? { daily: dailyInput } : {}),
     });
   } catch (err) {
     return NextResponse.json(

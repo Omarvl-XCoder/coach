@@ -169,7 +169,7 @@ export function ActivityDashboardClient({
       <div className="flex items-end justify-between gap-3">
         <div className="space-y-1 min-w-0">
           <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-secondary)]">
-            Coach Intelligence · AirPods Pro 3 + Amazfit Ready
+            Coach Intelligence · Amazfit Active 3 · Apple Salud
           </p>
           <h1 className="display-title text-3xl text-white">Actividad</h1>
         </div>

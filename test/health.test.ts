@@ -18,6 +18,7 @@ import {
   formatDuration,
   paceMinPerKm,
   weekStartIso,
+  normalizeDailyMetricsPayload,
   type WorkoutLike,
 } from "../src/lib/domain/health";
 
@@ -413,5 +414,81 @@ describe("Métricas de progreso", () => {
     expect(formatDuration(3900)).toBe("1h 05m");
     expect(paceMinPerKm(1800, 3)).toBe("10:00 /km");
     expect(paceMinPerKm(1800, null)).toBeNull();
+  });
+});
+
+describe("Métricas diarias de Amazfit Active 3 desde Atajos de iOS", () => {
+  it("normaliza listas crudas de pasos, kcal, HRV, FC reposo, VO2 max y SpO2 en fracción", () => {
+    const now = new Date("2026-12-14T15:00:00-06:00");
+    const res = normalizeDailyMetricsPayload(
+      {
+        fuente: "Amazfit Active 3",
+        pasos: "1200\n3400\n2850",
+        kcal_activas_dia: "120\n210\n95",
+        hrv_ms: "68\n74\n80",
+        fc_reposo: "53\n55",
+        vo2_max: "48.2\n49.1",
+        spo2_pct: "0.97\n0.99",
+      },
+      TZ,
+      now
+    );
+
+    expect(res).toMatchObject({
+      fecha: "2026-12-14",
+      fuente: "Amazfit Active 3",
+      pasos: 7450,
+      kcal_activas_dia: 425,
+      hrv_ms: 74,
+      fc_reposo: 54,
+      vo2_max: 49.1,
+      spo2_pct: 98,
+    });
+  });
+
+  it("calcula sueño total, profundo y REM excluyendo Awake e In Bed", () => {
+    const res = normalizeDailyMetricsPayload(
+      {
+        sueno_inicios: [
+          "Dec 13, 2026 at 11:00 PM",
+          "Dec 13, 2026 at 11:30 PM",
+          "Dec 14, 2026 at 1:30 AM",
+          "Dec 14, 2026 at 3:00 AM",
+          "Dec 14, 2026 at 4:30 AM",
+        ].join("\n"),
+        sueno_fines: [
+          "Dec 13, 2026 at 11:30 PM",
+          "Dec 14, 2026 at 1:30 AM",
+          "Dec 14, 2026 at 3:00 AM",
+          "Dec 14, 2026 at 4:30 AM",
+          "Dec 14, 2026 at 6:30 AM",
+        ].join("\n"),
+        sueno_fases: [
+          "In Bed",
+          "Asleep Core",
+          "Asleep Deep",
+          "Asleep REM",
+          "Awake",
+        ].join("\n"),
+      },
+      TZ
+    );
+
+    // Core (120m) + Deep (90m) + REM (90m) = 300m = 5h; In Bed y Awake se excluyen
+    expect(res?.sueno_horas).toBe(5);
+    expect(res?.sueno_profundo_min).toBe(90);
+    expect(res?.sueno_rem_min).toBe(90);
+  });
+
+  it("devuelve null cuando solo viene un entrenamiento sin métricas diarias", () => {
+    const res = normalizeDailyMetricsPayload(
+      {
+        tipo: "Fuerza",
+        kcal: "350",
+        fc_valores: "120\n140",
+      },
+      TZ
+    );
+    expect(res).toBeNull();
   });
 });
