@@ -86,3 +86,14 @@ export const ApplyReviewActionSchema = z.object({
   review_id: z.string().uuid(),
   aplicar: z.enum(["calorias", "rutina"]),
 });
+
+export const DailyBriefingAiSchema = z.object({
+  titular: z.string().min(6).max(160),
+  veredicto: z.enum(["apretar", "normal", "moderar", "descansar"]),
+  recomendacion_entreno: z.string().min(10).max(500),
+  recomendacion_nutricion: z.string().min(10).max(400),
+  recomendacion_recuperacion: z.string().min(10).max(400),
+  senales_clave: z.array(z.string().min(3).max(160)).min(2).max(4),
+});
+
+export type DailyBriefingAi = z.infer<typeof DailyBriefingAiSchema>;

@@ -12,9 +12,11 @@ import { SectionCard } from "@/components/ui/Surface";
 import { AnimatedContent } from "@/components/motion/AnimatedContent";
 import { CountUp } from "@/components/motion/CountUp";
 import { ChevronRight, Flame, HeartPulse, Timer } from "lucide-react";
-import { formatDuration, workoutKindLabel } from "@/lib/domain/health";
+import { formatDuration, workoutKindLabel, type WorkoutLike } from "@/lib/domain/health";
+import { computeReadinessAndLoad } from "@/lib/domain/readiness";
+import type { CheckinLike, DailyMetricRow, WorkoutSetLike } from "@/lib/domain/weekly-coach";
 import { formatDateEs } from "@/lib/health/types";
-import { HEALTH_TABLE } from "@/lib/health/store";
+import { DAILY_METRICS_TABLE, HEALTH_TABLE } from "@/lib/health/store";
 
 const WEEKDAY_MAP: Record<string, string> = {
   monday: "Lunes",
@@ -48,13 +50,19 @@ export default async function HoyPage() {
     .toLowerCase();
   const todayName = WEEKDAY_MAP[weekdayEn] || "Lunes";
 
+  const since60Date = new Date(`${todayIso}T12:00:00Z`);
+  since60Date.setUTCDate(since60Date.getUTCDate() - 65);
+  const since60 = since60Date.toISOString().slice(0, 10);
+
   const [
     { data: profile },
     { data: target },
     { data: plan },
     { data: logs },
     { data: todaySession },
-    { data: latestHealthWorkout },
+    { data: recentHealthWorkouts },
+    { data: recentDailyMetrics },
+    { data: latestCheckin },
   ] = await Promise.all([
     supabase.from("profile").select("*").eq("user_id", user.id).maybeSingle(),
     supabase
@@ -89,12 +97,62 @@ export default async function HoyPage() {
       .maybeSingle(),
     supabase
       .from(HEALTH_TABLE)
-      .select("id, tipo, fecha, duracion_seg, kcal_activas, fc_promedio")
+      .select("id, tipo, fecha, duracion_seg, kcal_activas, distancia_km, fc_promedio, fc_max")
       .eq("user_id", user.id)
+      .gte("fecha", since60)
       .order("inicio", { ascending: false })
+      .limit(120),
+    supabase
+      .from(DAILY_METRICS_TABLE)
+      .select("*")
+      .eq("user_id", user.id)
+      .gte("fecha", since60)
+      .order("fecha", { ascending: false }),
+    supabase
+      .from("weekly_checkins")
+      .select("semana, peso_promedio, adherencia_dieta_pct, energia, sueno, notas")
+      .eq("user_id", user.id)
+      .order("semana", { ascending: false })
       .limit(1)
       .maybeSingle(),
   ]);
+
+  const latestHealthWorkout = recentHealthWorkouts?.[0] ?? null;
+
+  const readiness = computeReadinessAndLoad({
+    todayIso,
+    edad: profile?.edad ? Number(profile.edad) : null,
+    workouts: (recentHealthWorkouts ?? []).map((w) => ({
+      id: w.id,
+      tipo: w.tipo,
+      fecha: w.fecha,
+      duracion_seg: Number(w.duracion_seg),
+      kcal_activas: w.kcal_activas !== null ? Number(w.kcal_activas) : null,
+      distancia_km: w.distancia_km !== null ? Number(w.distancia_km) : null,
+      fc_promedio: w.fc_promedio !== null ? Number(w.fc_promedio) : null,
+      fc_max: w.fc_max !== null ? Number(w.fc_max) : null,
+    })) as WorkoutLike[],
+    dailyMetrics: (recentDailyMetrics ?? []).map((m) => ({
+      ...m,
+      kcal_entreno: m.kcal_entreno !== null ? Number(m.kcal_entreno) : null,
+      kcal_activas_dia: m.kcal_activas_dia !== null ? Number(m.kcal_activas_dia) : null,
+      minutos_entreno: m.minutos_entreno !== null ? Number(m.minutos_entreno) : null,
+      pasos: m.pasos !== null ? Number(m.pasos) : null,
+      fc_entreno_promedio: m.fc_entreno_promedio !== null ? Number(m.fc_entreno_promedio) : null,
+      fc_entreno_max: m.fc_entreno_max !== null ? Number(m.fc_entreno_max) : null,
+      sueno_horas: m.sueno_horas !== null ? Number(m.sueno_horas) : null,
+      sueno_score: m.sueno_score !== null ? Number(m.sueno_score) : null,
+      sueno_profundo_min: m.sueno_profundo_min !== null ? Number(m.sueno_profundo_min) : null,
+      sueno_rem_min: m.sueno_rem_min !== null ? Number(m.sueno_rem_min) : null,
+      hrv_ms: m.hrv_ms !== null ? Number(m.hrv_ms) : null,
+      fc_reposo: m.fc_reposo !== null ? Number(m.fc_reposo) : null,
+      vo2_max: m.vo2_max !== null ? Number(m.vo2_max) : null,
+      spo2_pct: m.spo2_pct !== null ? Number(m.spo2_pct) : null,
+      readiness_score: m.readiness_score !== null ? Number(m.readiness_score) : null,
+    })) as DailyMetricRow[],
+    workoutLogs: (logs ?? []) as WorkoutSetLike[],
+    latestCheckin: (latestCheckin as CheckinLike | null) ?? null,
+  });
 
   const allLogs = (logs ?? []) as WorkoutLogRow[];
   const todayLogs = allLogs.filter((l) => l.fecha === todayIso);
@@ -182,23 +240,38 @@ export default async function HoyPage() {
 
             <AnimatedContent delay={0.04}>
               <Link
-                href={
-                  latestHealthWorkout
-                    ? `/actividad/${latestHealthWorkout.id}`
-                    : "/actividad"
-                }
+                href="/actividad#readiness"
                 className="tactile block rounded-3xl bg-[var(--surface-1)] hover:bg-[var(--surface-2)] px-4 py-3.5"
               >
                 <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
-                      <HeartPulse className="w-3.5 h-3.5 text-[var(--accent-danger)]" />
-                      Apple Fitness · AirPods Pro 3
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
+                        <HeartPulse className="w-3.5 h-3.5 text-[var(--accent-danger)]" />
+                        Readiness & Amazfit Active 3
+                      </span>
+                      {readiness.readiness_score !== null && (
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold metric-num ${
+                            readiness.veredicto === "apretar"
+                              ? "bg-[var(--accent-success)]/20 text-[var(--accent-success)]"
+                              : readiness.veredicto === "moderar"
+                                ? "bg-[var(--accent-warning)]/20 text-[var(--accent-warning)]"
+                                : readiness.veredicto === "descansar"
+                                  ? "bg-[var(--accent-danger)]/20 text-[var(--accent-danger)]"
+                                  : "bg-[var(--accent-info)]/20 text-[var(--accent-info)]"
+                          }`}
+                        >
+                          {readiness.readiness_score}/100 ·{" "}
+                          {readiness.veredicto_label.split(" · ")[0]}
+                        </span>
+                      )}
                     </div>
+
                     {latestHealthWorkout ? (
                       <>
                         <p className="text-sm font-semibold text-white truncate">
-                          {workoutKindLabel(latestHealthWorkout.tipo)} ·{" "}
+                          Último: {workoutKindLabel(latestHealthWorkout.tipo)} ·{" "}
                           <span className="text-[var(--ink-secondary)] font-normal">
                             {formatDateEs(latestHealthWorkout.fecha)}
                           </span>
@@ -220,11 +293,17 @@ export default async function HoyPage() {
                               {Math.round(Number(latestHealthWorkout.fc_promedio))} lpm
                             </span>
                           )}
+                          {readiness.forma_estado !== "sin_datos" && (
+                            <span className="text-[var(--accent-info)]">
+                              Forma TSB {readiness.tsb > 0 ? "+" : ""}
+                              {readiness.tsb}
+                            </span>
+                          )}
                         </div>
                       </>
                     ) : (
                       <p className="text-xs text-[var(--ink-secondary)]">
-                        Sincroniza tus entrenamientos de Apple Salud para ver tu pulso y progreso.
+                        {readiness.veredicto_label} · Toca para ver tu Briefing diario.
                       </p>
                     )}
                   </div>

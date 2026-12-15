@@ -8,12 +8,14 @@ import { HEALTH_TABLE, userTimeZone } from "@/lib/health/store";
 import type { HealthWorkoutRow } from "@/lib/health/types";
 import {
   buildWeeklyCoachSnapshot,
+  type CheckinLike,
   type DailyMetricRow,
   type FoodLogLike,
   type WeightLogLike,
   type WeeklyReviewRow,
   type WorkoutSetLike,
 } from "@/lib/domain/weekly-coach";
+import { computeReadinessAndLoad } from "@/lib/domain/readiness";
 import type { WorkoutLike } from "@/lib/domain/health";
 
 function isoDaysAgo(todayIso: string, days: number): string {
@@ -54,6 +56,7 @@ export default async function ActividadPage() {
     { data: foodData },
     { data: weightData },
     { data: gymData },
+    { data: latestCheckin },
   ] = await Promise.all([
     supabase
       .from(HEALTH_TABLE)
@@ -77,7 +80,7 @@ export default async function ActividadPage() {
       .limit(12),
     supabase
       .from("profile")
-      .select("objetivo, meta_medible, fecha_meta")
+      .select("edad, objetivo, meta_medible, fecha_meta")
       .eq("user_id", user.id)
       .maybeSingle(),
     supabase
@@ -105,6 +108,13 @@ export default async function ActividadPage() {
       .eq("user_id", user.id)
       .gte("fecha", sinceIso)
       .order("fecha", { ascending: true }),
+    supabase
+      .from("weekly_checkins")
+      .select("semana, peso_promedio, adherencia_dieta_pct, energia, sueno, notas")
+      .eq("user_id", user.id)
+      .order("semana", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
 
   const missingHealthTable = isMissingTableErr(healthErr);
@@ -145,6 +155,7 @@ export default async function ActividadPage() {
     notas: m.notas ?? null,
   }));
 
+  const gymLogs = (gymData ?? []) as WorkoutSetLike[];
   const snapshot = buildWeeklyCoachSnapshot({
     todayIso,
     weeks: 12,
@@ -152,7 +163,16 @@ export default async function ActividadPage() {
     dailyMetrics,
     foodLogs: (foodData ?? []) as FoodLogLike[],
     weights: (weightData ?? []) as WeightLogLike[],
-    workoutLogs: (gymData ?? []) as WorkoutSetLike[],
+    workoutLogs: gymLogs,
+  });
+
+  const readiness = computeReadinessAndLoad({
+    todayIso,
+    edad: profile?.edad ? Number(profile.edad) : null,
+    workouts: workouts as WorkoutLike[],
+    dailyMetrics,
+    workoutLogs: gymLogs,
+    latestCheckin: (latestCheckin as CheckinLike | null) ?? null,
   });
 
   const reviews = (reviewsData ?? []) as WeeklyReviewRow[];
@@ -194,6 +214,7 @@ export default async function ActividadPage() {
             <ActivityDashboardClient
               workouts={workouts}
               snapshot={snapshot}
+              readiness={readiness}
               reviews={reviews}
               goal={
                 profile

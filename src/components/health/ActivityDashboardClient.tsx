@@ -35,6 +35,8 @@ import type {
   WeeklyCoachSnapshot,
   WeeklyReviewRow,
 } from "@/lib/domain/weekly-coach";
+import type { ReadinessReport } from "@/lib/domain/readiness";
+import { ReadinessLoadSection } from "@/components/health/ReadinessLoadSection";
 import {
   formatDateEs,
   formatTimeLocal,
@@ -57,6 +59,7 @@ interface GoalInfo {
 interface Props {
   workouts: HealthWorkoutRow[];
   snapshot: WeeklyCoachSnapshot;
+  readiness: ReadinessReport;
   reviews: WeeklyReviewRow[];
   goal: GoalInfo | null;
   targetCalories: number | null;
@@ -103,6 +106,7 @@ function daysBetweenIso(fromIso: string, toIso: string): number {
 export function ActivityDashboardClient({
   workouts,
   snapshot,
+  readiness,
   reviews,
   goal,
   targetCalories,
@@ -238,6 +242,13 @@ export function ActivityDashboardClient({
           onImported={() => setShowSync(false)}
         />
       )}
+
+      {/* 0. Readiness y Carga fisiológica (CTL/ATL/TSB + Briefing diario) */}
+      <ReadinessLoadSection
+        readiness={readiness}
+        hasGeminiKey={hasGeminiKey}
+        todayIso={todayIso}
+      />
 
       {/* 1. Tracker diario Lunes - Domingo + Registro 1 toque */}
       <DailyTrackerSection
