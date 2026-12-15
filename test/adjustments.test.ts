@@ -59,8 +59,8 @@ describe("Reglas automáticas de ajuste y seguridad", () => {
     expect(res.ajustes.find((a) => a.tipo === "volumen")?.factor_volumen).toBe(0.8);
 
     const reduced = reduceWorkoutVolume20Pct(BASELINE_EXCEL_WORKOUT);
-    // Un ejercicio de 4 series pasa a round(4 * 0.8) = 3 series
-    const cable = reduced.dias[1].ejercicios.find((e) => e.ejercicio === "Elevación de cable");
+    // Un ejercicio de 4 series (ahora Lunes: Torso A) pasa a round(4 * 0.8) = 3 series
+    const cable = reduced.dias[0].ejercicios.find((e) => e.ejercicio === "Elevación de cable");
     expect(cable?.series).toBe(3);
   });
 

@@ -135,16 +135,7 @@ export default function RutinaPage() {
     };
 
     await saveUpdatedPlan(updated, "Intercambio de días: Lunes ↔ Martes");
-}
-
-  <button
-  type="button"
-  disabled={busyMode !== null || !plan}
-  onClick={handleSwapLunesMartes}
-  className="h-10 px-4 rounded-xl border border-neutral-700 text-neutral-200 text-xs font-medium hover:bg-neutral-800 disabled:opacity-50"
->
-  {busyMode === "edit" ? "Guardando..." : "Intercambiar Lunes ↔ Martes"}
-</button>
+  }
 
   async function handleSaveExercise() {
     if (!plan || !editing || !draft) return;
@@ -237,6 +228,19 @@ export default function RutinaPage() {
               : "Generar nueva con Gemini"}
           </button>
         </div>
+
+        {plan && (
+          <button
+            type="button"
+            disabled={busyMode !== null}
+            onClick={handleSwapLunesMartes}
+            className="w-full h-11 px-4 rounded-xl border border-neutral-700 bg-neutral-900/70 text-neutral-200 text-xs font-medium hover:bg-neutral-800 disabled:opacity-50"
+          >
+            {busyMode === "edit"
+              ? "Guardando..."
+              : "Intercambiar Lunes ↔ Martes en mi rutina actual"}
+          </button>
+        )}
 
         {error && (
           <p className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded-xl px-3.5 py-2.5">
